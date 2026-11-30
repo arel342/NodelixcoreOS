@@ -139,6 +139,30 @@ test('gerbang /api: /uploads juga wajib login', async () => {
     assert.equal(r.status, 401);
 });
 
+test('gerbang /api: /uploads mengirim foto asli setelah login (bukan 403 jalur absolut)', async () => {
+    // Regresi: req.path pada rute ber-prefix /uploads masih berawalan "/", sehingga
+    // storage.abs() menolaknya 403 dan semua pratinjau foto/video gagal dibuka.
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0]);
+    fs.writeFileSync(path.join(storageDir, 'upload', 'foto contoh.jpg'), bytes);
+    fs.mkdirSync(path.join(storageDir, 'upload', 'Folder foto'), { recursive: true });
+    fs.writeFileSync(path.join(storageDir, 'upload', 'Folder foto', "Foto #50% '中文😀.jpg"), bytes);
+
+    const r = await fetch(`http://127.0.0.1:${port}/uploads/foto%20contoh.jpg`, { headers: { Cookie: cookie } });
+    assert.equal(r.status, 200, 'foto di root harus terkirim setelah login');
+    assert.equal(r.headers.get('content-type'), 'image/jpeg');
+    assert.equal(r.headers.get('content-disposition'), 'inline');
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), bytes);
+
+    const sub = await fetch(`http://127.0.0.1:${port}/uploads/${encodeURIComponent('Folder foto/Foto #50% \'中文😀.jpg')}`,
+        { headers: { Cookie: cookie } });
+    assert.equal(sub.status, 200, 'foto bersubfolder & karakter spesial harus tetap terbuka');
+    assert.deepEqual(Buffer.from(await sub.arrayBuffer()), bytes);
+
+    const anon = await fetch(`http://127.0.0.1:${port}/uploads/foto%20contoh.jpg`);
+    assert.equal(anon.status, 401, 'tanpa cookie tetap 401');
+    await anon.arrayBuffer();
+});
+
 test('gerbang /api: endpoint publik tetap terbuka (bahasa, sesi, mobile, setup)', async () => {
     const lang = await req('GET', '/api/settings/lang');
     assert.equal(lang.status, 200);

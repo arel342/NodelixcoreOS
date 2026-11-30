@@ -86,7 +86,7 @@ function esp32Fixture(env = {}) {
 }
 
 test('firmware ESP32: pendamping Relay 1 & 2 memakai GPIO 23 (ON) & GPIO 22 (OFF) aktif HIGH', () => {
-    const ino = source('frimware/esp32 server sensor.ino');
+    const ino = source('firmware/esp32 server sensor.ino');
     assert.match(ino, /#define\s+PIN_AUX_ON\s+23\b/);
     assert.match(ino, /#define\s+PIN_AUX_OFF\s+22\b/);
     assert.match(ino, /#define\s+AUX_ACTIVE_LOW\s+0\b/);
