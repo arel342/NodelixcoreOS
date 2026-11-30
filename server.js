@@ -615,6 +615,10 @@ app.use('/uploads', wrap((req, res) => {
     let rel;
     try { rel = decodeURIComponent(req.path); }
     catch { return res.status(400).json({ error: 'URL file tidak valid.' }); }
+    // req.path masih berawalan "/" (prefix /uploads sudah dilepas Express, slash depan
+    // tetap ada). storage.abs() menolak jalur absolut dengan 403, jadi awalan slash
+    // dibuang dulu — tanpa ini semua pratinjau foto/video berakhir 403.
+    rel = rel.replace(/^\/+/, '');
     return storage.send(res, rel, { inline: true, req });
 }));
 
