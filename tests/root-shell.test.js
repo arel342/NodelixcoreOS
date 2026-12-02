@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const { createRootShell } = require('../root-shell');
+const { createRootShell } = require('../system/root-shell');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ndlx-su-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -6,8 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
-const T = require('../lang');
-const fwstate = require('../fwstate');
+const T = require('../services/lang');
+const fwstate = require('../devices/fwstate');
 
 const response = () => ({
     code: 200, body: null,
@@ -31,7 +31,7 @@ function esp32Fixture(env = {}) {
     const context = {
         module: { exports: {} }, __dirname: root, console, AbortSignal,
         setTimeout: () => 1, clearTimeout: () => { },
-        require: n => n === './lang' ? T : n === './fwstate' ? fwstate : require(n),
+        require: n => n === '../services/lang' ? T : n === './fwstate' ? fwstate : require(n),
         process: { env: { ESP32_IP: '192.168.1.50', ESP32_PORT: '80', ESP32_API_KEY: 'kunci-esp32', LANGUAGE: 'id', ...env } },
         fetch: async (url, options = {}) => {
             requests.push({ url, options });
@@ -70,7 +70,7 @@ function esp32Fixture(env = {}) {
             throw new Error('unexpected URL ' + url);
         }
     };
-    vm.runInNewContext(source('esp32.js'), context);
+    vm.runInNewContext(source('devices/esp32.js'), context);
     const app = { get: (u, f) => { routes['GET ' + u] = f; }, post: (u, f) => { routes['POST ' + u] = f; } };
     const api = context.module.exports({ app, broadcast: m => messages.push(m), notify: m => notes.push(m) });
     return {

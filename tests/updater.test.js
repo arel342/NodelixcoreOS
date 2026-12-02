@@ -23,7 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const createUpdater = require(path.join(root, 'updater'));
+const createUpdater = require(path.join(root, 'services', 'updater'));
 
 const envFrom = obj => (k, d) => (obj[k] === undefined || obj[k] === '' ? d : obj[k]);
 const sha = ch => String(ch).repeat(40).slice(0, 40);
@@ -431,7 +431,7 @@ test('update: route cek manual & notifikasi hanya tersedia untuk sesi login (did
     assert.ok(!/api\\?\/update/.test(gate[1]), 'route /api/update tidak boleh masuk daftar publik');
     assert.ok(/PUBLIC_API\.some\(rx => rx\.test\(p\)\)[\s\S]{0,80}return requireAuth\(req, res, next\);/.test(server),
         'endpoint /api di luar PUBLIC_API harus melewati requireAuth');
-    assert.ok(!/\/api\/update\/(install|apply|pull)/.test(server + fs.readFileSync(path.join(root, 'updater.js'), 'utf8')),
+    assert.ok(!/\/api\/update\/(install|apply|pull)/.test(server + fs.readFileSync(path.join(root, 'services', 'updater.js'), 'utf8')),
         'tidak boleh ada route yang memasang update');
 });
 

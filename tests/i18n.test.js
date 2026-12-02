@@ -79,7 +79,7 @@ test('i18n web: semua kunci yang dipakai halaman/JS tersedia', () => {
 });
 
 test('i18n server: semua pesan yang dipakai modul server tersedia', () => {
-    const blok = blocks(read('lang.js'), ' {4}', '\n};');
+    const blok = blocks(read('services/lang.js'), ' {4}', '\n};');
     const sets = {};
     for (const l of LANGS) sets[l] = keysOf(blok[l]);
     assert.ok(sets.id.size > 100, `pesan id terlalu sedikit: ${sets.id.size}`);
@@ -88,7 +88,7 @@ test('i18n server: semua pesan yang dipakai modul server tersedia', () => {
         assert.deepEqual(beda, [], `pesan ${l} tidak sama dengan id`);
     }
 
-    const modul = ['server.js', 'settings.js', 'setup.js', 'esp32.js', 'door.js', 'telegram.js', 'firmware.js', 'system.js', 'terminal.js', 'storage.js', 'update-fw.js', 'updater.js'];
+    const modul = ['server.js', 'services/settings.js', 'services/setup.js', 'devices/esp32.js', 'devices/door.js', 'services/telegram.js', 'devices/firmware.js', 'system/system.js', 'system/terminal.js', 'system/storage.js', 'scripts/update-fw.js', 'services/updater.js'];
     const missing = [];
     for (const f of modul) {
         const src = read(f);
@@ -101,7 +101,7 @@ test('i18n server: semua pesan yang dipakai modul server tersedia', () => {
 });
 
 test('i18n: pesan pengganti (variabel) yang dipakai tersedia di ketiga bahasa', () => {
-    const blok = blocks(read('lang.js'), ' {4}', '\n};');
+    const blok = blocks(read('services/lang.js'), ' {4}', '\n};');
     // Pesan dengan {variabel} harus punya variabel yang sama di semua bahasa
     const vars = seg => new Map([...seg.matchAll(/'([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)'\s*:\s*'([^']*)'/g)]
         .map(m => [m[1], [...m[2].matchAll(/\{(\w+)\}/g)].map(x => x[1]).sort().join(',')]));

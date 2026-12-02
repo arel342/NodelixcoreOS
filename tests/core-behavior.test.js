@@ -16,10 +16,10 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const createExecutor = require(path.join(root, 'executor'));
-const createRegistry = require(path.join(root, 'skills-registry'));
-const createConfirm = require(path.join(root, 'confirm'));
-const createAudit = require(path.join(root, 'audit'));
+const createExecutor = require(path.join(root, 'system', 'executor'));
+const createRegistry = require(path.join(root, 'ai', 'skills', 'registry'));
+const createConfirm = require(path.join(root, 'ai', 'confirm'));
+const createAudit = require(path.join(root, 'ai', 'audit'));
 
 const envFrom = obj => (k, d) => (obj[k] === undefined || obj[k] === '' ? d : obj[k]);
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -217,11 +217,37 @@ test('audit: token/kunci API disaring dari berkas', async () => {
     fs.rmSync(file, { force: true });
 });
 
-// ---------- Alias modul AI ----------
-test('alias: agent.js/ai-agent.js/ai_agent.js/gemini.js memakai implementasi ai.js yang sama', () => {
+// ---------- Struktur modul AI ----------
+test('struktur: modul AI dimuat dari folder ai/ dan alias lama sudah dihapus', () => {
     const main = require(path.join(root, 'ai'));
-    for (const name of ['agent.js', 'ai-agent.js', 'ai_agent.js', 'gemini.js']) {
-        assert.equal(require(path.join(root, name)), main, name + ' harus mengekspor modul ai.js yang sama');
-    }
     assert.equal(typeof main, 'function');
+    assert.ok(Array.isArray(main.skills) && main.skills.length >= 27);
+    assert.equal(typeof main.systemPrompt, 'string');
+    for (const name of ['agent.js', 'ai-agent.js', 'ai_agent.js', 'gemini.js', 'skills.js', 'skills-registry.js']) {
+        assert.equal(fs.existsSync(path.join(root, name)), false, name + ' sudah dipindah/dihapus dari root');
+    }
+    for (const name of ['index.js', 'history.js', 'confirm.js', 'audit.js', 'scheduler.js', 'notes.js', 'prompt.js', 'skills/registry.js', 'tools/web.js', 'tools/search.js']) {
+        assert.ok(fs.existsSync(path.join(root, 'ai', name)), 'ai/' + name + ' harus ada');
+    }
 });
+
+test('struktur: berkas root dikelompokkan per kategori (auth, devices, system, services, scripts)', () => {
+    const layout = {
+        auth: ['auth.js', 'mobile-auth.js'],
+        devices: ['esp32.js', 'door.js', 'firmware.js', 'fwstate.js', 'relay-map.js', 'sensor-history.js', 'locks.js'],
+        system: ['system.js', 'root-shell.js', 'executor.js', 'terminal.js', 'tailscale.js', 'storage.js'],
+        services: ['telegram.js', 'updater.js', 'settings.js', 'setup.js', 'lang.js'],
+        scripts: ['backup.js', 'migrate.js', 'update-fw.js', 'check-syntax.js']
+    };
+    for (const [dir, files] of Object.entries(layout)) {
+        for (const f of files) {
+            assert.ok(fs.existsSync(path.join(root, dir, f)), `${dir}/${f} harus ada`);
+            if (dir !== 'scripts' || f !== 'check-syntax.js') assert.equal(fs.existsSync(path.join(root, f)), false, `${f} tidak boleh tersisa di root`);
+        }
+    }
+    // Jalur data runtime tidak boleh ikut pindah ke dalam folder kategori.
+    for (const dir of Object.keys(layout).concat('ai')) {
+        assert.equal(fs.existsSync(path.join(root, dir, 'data')), false, `${dir}/data tidak boleh ada`);
+    }
+});
+

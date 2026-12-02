@@ -20,8 +20,8 @@ const express = require('express');
 const http = require('node:http');
 const WebSocket = require('ws');
 
-const createAuth = require('../auth');
-const createMobileAuth = require('../mobile-auth');
+const createAuth = require('../auth/auth');
+const createMobileAuth = require('../auth/mobile-auth');
 
 const ROOT = path.resolve(__dirname, '..');
 const ADMIN_USERNAME = 'admin';
@@ -58,7 +58,7 @@ async function startServer({ dataDir, envExtra = {} } = {}) {
         ...envExtra
     };
     const env = (k, d) => (envMap[k] === undefined || envMap[k] === '' ? d : envMap[k]);
-    const { createLimiter } = require('../auth');
+    const { createLimiter } = require('../auth/auth');
 
     const app = express();
     app.use(express.json());

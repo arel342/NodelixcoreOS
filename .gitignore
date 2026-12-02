@@ -70,6 +70,9 @@ data/mobile-devices.json.*.tmp
 
 # Runtime state (riwayat AI, jadwal, audit, riwayat sensor)
 data/ai-history.json
+data/ai-notes.json
+data/ai-notes.json.tmp
+data/ai-prompt-extra.txt
 data/schedules.json
 data/sensor-history.json
 data/update-state.json

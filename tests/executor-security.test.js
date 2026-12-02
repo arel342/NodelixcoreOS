@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const createExecutor = require('../executor');
+const createExecutor = require('../system/executor');
 
 test('executor: command contents are not written to server logs', async () => {
     const logs = [];

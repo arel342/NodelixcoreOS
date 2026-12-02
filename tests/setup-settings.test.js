@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
-const T = require('../lang');
+const T = require('../services/lang');
 
 const response = () => ({ code: 200, body: null, status(n) { this.code = n; return this; }, json(j) { this.body = j; return this; } });
 
@@ -48,7 +48,7 @@ function fixture(file, { env = {}, deps = {}, fetchImpl } = {}) {
 // ---------- settings.js ----------
 
 test('settings: GET /api/settings mengembalikan nilai bawaan', () => {
-    const s = fixture('settings.js', { env: { ESP32_IP: '192.168.1.50', ESP32_API_KEY: 'kunci-esp32', TELEGRAM_ALERTS: 'true' } });
+    const s = fixture('services/settings.js', { env: { ESP32_IP: '192.168.1.50', ESP32_API_KEY: 'kunci-esp32', TELEGRAM_ALERTS: 'true' } });
     const r = s.get('/api/settings');
     assert.equal(r.code, 200);
     assert.equal(r.body.esp32.ip, '192.168.1.50');
@@ -61,7 +61,7 @@ test('settings: GET /api/settings mengembalikan nilai bawaan', () => {
 });
 
 test('settings: alamat perangkat harus IPv4/host yang masuk akal', () => {
-    const s = fixture('settings.js');
+    const s = fixture('services/settings.js');
     for (const ip of ['999.1.1.1', '1.2.3', '192.168.1', 'alamat salah', 'a b']) {
         const r = s.post('/api/settings', { esp32: { ip } });
         assert.equal(r.code, 400, `"${ip}" seharusnya ditolak`);
@@ -71,7 +71,7 @@ test('settings: alamat perangkat harus IPv4/host yang masuk akal', () => {
 });
 
 test('settings: port, kunci API, angka, dan chat ID divalidasi', () => {
-    const s = fixture('settings.js');
+    const s = fixture('services/settings.js');
     assert.equal(s.post('/api/settings', { esp32: { port: 0 } }).code, 400);
     assert.equal(s.post('/api/settings', { esp32: { port: 70000 } }).code, 400);
     assert.equal(s.post('/api/settings', { esp32: { apiKey: 'kunci ada spasi' } }).code, 400);
@@ -85,7 +85,7 @@ test('settings: port, kunci API, angka, dan chat ID divalidasi', () => {
 });
 
 test('settings: menyimpan nilai valid + memuat ulang modul terkait', () => {
-    const s = fixture('settings.js', { env: { ESP32_POLL_MS: '1000', DOOR_IP: '' } });
+    const s = fixture('services/settings.js', { env: { ESP32_POLL_MS: '1000', DOOR_IP: '' } });
     const r = s.post('/api/settings', {
         esp32: { ip: '192.168.11.50', port: 8080, pollMs: 2000, labels: 'Relay 1, Relay 2' },
         door: { ip: 'esp8266-pintu.local', enrollSec: 15, notifyOpen: true },
@@ -103,7 +103,7 @@ test('settings: menyimpan nilai valid + memuat ulang modul terkait', () => {
 });
 
 test('settings: mengosongkan IP mematikan pemantauan perangkat itu', () => {
-    const s = fixture('settings.js', { env: { ESP32_IP: '192.168.1.50' } });
+    const s = fixture('services/settings.js', { env: { ESP32_IP: '192.168.1.50' } });
     const r = s.post('/api/settings', { esp32: { ip: '' } });
     assert.equal(r.code, 200);
     assert.equal(s.writes.ESP32_IP, '');
@@ -111,11 +111,11 @@ test('settings: mengosongkan IP mematikan pemantauan perangkat itu', () => {
 });
 
 test('settings: ubah akun butuh password lama, password baru minimal 8 karakter', () => {
-    const denied = fixture('settings.js', { env: { ADMIN_PASSWORD: 'rahasia123' } });
+    const denied = fixture('services/settings.js', { env: { ADMIN_PASSWORD: 'rahasia123' } });
     assert.equal(denied.post('/api/settings/account', { username: 'admin' }).code, 403, 'auth.verify menolak -> 403');
     assert.deepEqual(denied.writes, {});
 
-    const s = fixture('settings.js', {
+    const s = fixture('services/settings.js', {
         env: { ADMIN_PASSWORD: 'rahasia123' },
         deps: { auth: { isAuthed: () => true, verify: () => true, createSession() { }, keepOnly: () => (s.calls.keepOnly = true), revokeAllMobileSessions: reason => { s.calls.revokedAll = reason; return 0; } } }
     });
@@ -131,7 +131,7 @@ test('settings: ubah akun butuh password lama, password baru minimal 8 karakter'
 });
 
 test('settings: uji koneksi perangkat melaporkan versi firmware', async () => {
-    const s = fixture('settings.js', {
+    const s = fixture('services/settings.js', {
         env: { ESP32_IP: '192.168.1.50', ESP32_API_KEY: 'kunci' },
         fetchImpl: async url => {
             assert.equal(url, 'http://192.168.1.50:80/api/data');
@@ -146,7 +146,7 @@ test('settings: uji koneksi perangkat melaporkan versi firmware', async () => {
 });
 
 test('settings: perangkat tanpa IP dan perangkat tak dikenal ditolak rapi', () => {
-    const s = fixture('settings.js');
+    const s = fixture('services/settings.js');
     assert.equal(s.post('/api/settings/device/test', { device: 'esp32' }).code, 400);
     assert.equal(s.post('/api/settings/device/portal', { device: 'esp32' }).code, 400);
     assert.equal(s.post('/api/settings/device/test', { device: 'tv' }).code, 400);
@@ -154,7 +154,7 @@ test('settings: perangkat tanpa IP dan perangkat tak dikenal ditolak rapi', () =
 
 test('settings: kunci API perangkat dipakai di header X-API-Key', async () => {
     let seen = null;
-    const s = fixture('settings.js', {
+    const s = fixture('services/settings.js', {
         env: { DOOR_IP: '192.168.1.60', DOOR_API_KEY: 'kunci-pintu' },
         fetchImpl: async (url, opt) => { seen = { url, opt }; throw new Error('perangkat mati'); }
     });
@@ -170,8 +170,8 @@ test('settings: kunci API perangkat dipakai di header X-API-Key', async () => {
 
 // setup.js memakai settings.js yang asli: validasi IP/port dan penulisan .env diuji sungguhan.
 function setupFixture({ env = {}, deps = {} } = {}) {
-    const st = fixture('settings.js', { env });
-    const s = fixture('setup.js', { env, deps: { settings: st.api, ...deps } });
+    const st = fixture('services/settings.js', { env });
+    const s = fixture('services/setup.js', { env, deps: { settings: st.api, ...deps } });
     s.st = st;
     return s;
 }

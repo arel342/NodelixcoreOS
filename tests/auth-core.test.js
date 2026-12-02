@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const createAuth = require('../auth');
+const createAuth = require('../auth/auth');
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'nodelix-auth-'));
 const dir = name => {

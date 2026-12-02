@@ -21,7 +21,7 @@ process.env.LANGUAGE = 'id';
 const rootDir = path.join(base, 'root');
 fs.mkdirSync(rootDir, { recursive: true });
 
-const storage = require(path.join(path.resolve(__dirname, '..'), 'storage'));
+const storage = require(path.join(path.resolve(__dirname, '..'), 'system', 'storage'));
 
 test('storage: status melaporkan folder siap', async () => {
     const st = await storage.status();

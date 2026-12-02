@@ -10,8 +10,8 @@ const device = fs.mkdtempSync(path.join(os.tmpdir(), 'nodelix-storage-'));
 process.env.STORAGE_DEVICE = device;
 process.env.STORAGE_FOLDER = 'telegram';
 process.env.STORAGE_MODE = 'direct';
-const storage = require('../storage');
-const createTelegram = require('../telegram');
+const storage = require('../system/storage');
+const createTelegram = require('../services/telegram');
 test.after(() => fs.rmSync(device, { recursive: true, force: true }));
 
 test('storage Telegram: menerima stream, dapat dibaca kembali, dan tidak menimpa nama yang sudah ada', async () => {

@@ -9,7 +9,7 @@
 // ============================================================================
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const createConfirm = require('../confirm');
+const createConfirm = require('../ai/confirm');
 
 // Waktu palsu supaya kedaluwarsa bisa diuji tanpa menunggu.
 function clockAt(start = 1_700_000_000_000) {

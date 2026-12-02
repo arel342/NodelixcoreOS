@@ -14,7 +14,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const createAi = require(path.join(root, 'ai'));
-const createConfirm = require(path.join(root, 'confirm'));
+const createConfirm = require(path.join(root, 'ai', 'confirm'));
 
 const ENV_BASE = {
     LANGUAGE: 'id',

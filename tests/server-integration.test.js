@@ -350,7 +350,7 @@ test('integrasi: server.js meneruskan semua fungsi auth yang dipakai settings.js
     const m = /const authDeps = \{([\s\S]*?)\n\};/.exec(server) || /const authDeps = \{([^}]*)\}/.exec(server);
     assert.ok(m, 'authDeps ditemukan');
     const keys = new Set([...m[1].matchAll(/(?:^|[\s,{])([A-Za-z_$][\w$]*)\s*(?=[:,]|$)/gm)].map(x => x[1]));
-    for (const file of ['settings.js', 'setup.js', 'ai.js']) {
+    for (const file of ['services/settings.js', 'services/setup.js', 'ai/index.js']) {
         const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
         for (const [, fn] of src.matchAll(/\bauth\.([A-Za-z_$][\w$]*)\s*\(/g)) {
             assert.ok(keys.has(fn), `${file} memanggil auth.${fn}() tetapi server.js tidak meneruskannya`);

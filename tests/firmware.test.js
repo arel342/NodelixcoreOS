@@ -7,8 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
-const T = require('../lang');
-const fwstate = require('../fwstate');
+const T = require('../services/lang');
+const fwstate = require('../devices/fwstate');
 
 const BIN = 'esp8266 lock door.ino.bin';
 // Gambar firmware ESP: byte awal 0xE9
@@ -32,7 +32,7 @@ function fixture(env = {}, fetchImpl) {
     fwstate.set('esp8266', null); fwstate.set('esp32', null);
     const context = {
         module: { exports: {} }, __dirname: root, console, AbortSignal, FormData, Blob, setTimeout, clearTimeout,
-        require: n => n === 'multer' ? fakeMulter : n === './lang' ? T : n === './fwstate' ? fwstate : require(n),
+        require: n => n === 'multer' ? fakeMulter : n === '../services/lang' ? T : n === './fwstate' ? fwstate : require(n),
         process: { env: { DOOR_IP: 'door.test', DOOR_API_KEY: 'kunci-pintu', ESP32_IP: 'esp32.test', ESP32_API_KEY: 'kunci-esp32', LANGUAGE: 'id', ...env } },
         fetch: fetchImpl || (async (url, options) => {
             requests.push({ url, options });
@@ -40,7 +40,7 @@ function fixture(env = {}, fetchImpl) {
             return { ok: true, status: 200, json: async () => data };
         })
     };
-    vm.runInNewContext(source('firmware.js'), context);
+    vm.runInNewContext(source('devices/firmware.js'), context);
     const mod = context.module.exports;
     const app = { get: (url, fn) => { routes['GET ' + url] = fn; }, post: (url, fn) => { routes['POST ' + url] = fn; } };
     const api = mod({

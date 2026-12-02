@@ -13,9 +13,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const createScheduler = require(path.join(root, 'scheduler'));
-const createRegistry = require(path.join(root, 'skills-registry'));
-const createConfirm = require(path.join(root, 'confirm'));
+const createScheduler = require(path.join(root, 'ai', 'scheduler'));
+const createRegistry = require(path.join(root, 'ai', 'skills', 'registry'));
+const createConfirm = require(path.join(root, 'ai', 'confirm'));
 
 const envFrom = obj => (k, d) => (obj[k] === undefined || obj[k] === '' ? d : obj[k]);
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nodelix-sched-')), 'schedules.json');

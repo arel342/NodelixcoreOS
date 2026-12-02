@@ -7,8 +7,8 @@ const vm = require('node:vm');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
-const T = require('../lang');
-const { createLimiter } = require('../auth');
+const T = require('../services/lang');
+const { createLimiter } = require('../auth/auth');
 const UID = '11223344';
 const PASSWORD = ' dashboard secret ';
 const response = () => ({ code: 200, status(n) { this.code = n; return this; }, json(j) { this.body = j; return this; } });
@@ -37,7 +37,7 @@ function fixture(saved) {
     };
     const context = {
         module: { exports: {} }, __dirname: root,
-        require: n => n === 'fs' ? fakeFs : n === './lang' ? T : n === './fwstate' ? require('../fwstate') : require(n),
+        require: n => n === 'fs' ? fakeFs : n === '../services/lang' ? T : n === './fwstate' ? require('../devices/fwstate') : require(n),
         process: { env: { DOOR_IP: 'device.test' } }, console, AbortSignal,
         setTimeout(fn, ms) { timers.set(++id, { fn, ms }); return id; },
         clearTimeout: i => timers.delete(i),
@@ -49,7 +49,7 @@ function fixture(saved) {
             return { ok: true, json: async () => data };
         }
     };
-    vm.runInNewContext(source('door.js'), context);
+    vm.runInNewContext(source('devices/door.js'), context);
     const app = Object.fromEntries(['get', 'post', 'delete'].map(method => [method, (url, fn) => { routes[method + ' ' + url] = fn; }]));
     const door = context.module.exports({ app, broadcast: msg => messages.push(JSON.stringify(msg)), notify() {}, verifyDashboardPassword: auth.verify });
     return {

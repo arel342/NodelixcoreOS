@@ -9,6 +9,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
+// ai/index.js dimuat di vm: require relatif harus diselesaikan dari folder ai/.
+const aiDir = path.join(root, 'ai');
+const aiRequire = n => require(n.startsWith('.') ? path.resolve(aiDir, n) : require.resolve(n, { paths: [root] }));
 
 const response = () => ({ code: 200, body: null, status(n) { this.code = n; return this; }, json(j) { this.body = j; return this; } });
 
@@ -22,12 +25,12 @@ function loadAi(env = {}, reply = 'OK') {
         return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: reply }] } }] }) };
     };
     const context = {
-        module: { exports: {} }, __dirname: root, console,
-        require: n => require(require.resolve(n, { paths: [root] })),
+        module: { exports: {} }, __dirname: aiDir, console,
+        require: aiRequire,
         process: { env: { LANGUAGE: 'id', ...env }, uptime: () => 1 },
         fetch: fetchImpl, AbortSignal, setTimeout, clearTimeout
     };
-    vm.runInNewContext(source('ai.js'), context);
+    vm.runInNewContext(source('ai/index.js'), context);
     const ai = context.module.exports({ app });
     const ctx = { ai, routes, calls };
     ctx.post = async (url, body) => { const res = response(); await routes['POST ' + url]({ body: body || {}, ip: '127.0.0.1' }, res); return res; };
@@ -106,8 +109,8 @@ test('ai: GET /api/ai/status melaporkan hasKey/ready untuk halaman setup dan Pen
 test('ai: fallback otomatis ke gemini-3.1-flash-lite saat model utama gagal (404)', async () => {
     const calls = [];
     const context = {
-        module: { exports: {} }, __dirname: root, console,
-        require: n => require(require.resolve(n, { paths: [root] })),
+        module: { exports: {} }, __dirname: aiDir, console,
+        require: aiRequire,
         process: { env: { LANGUAGE: 'id', GEMINI_API_KEY: 'AQ.Baik', GEMINI_MODEL: 'gemini-3.5-flash-lite' }, uptime: () => 1 },
         fetch: async url => {
             calls.push(url);
@@ -118,7 +121,7 @@ test('ai: fallback otomatis ke gemini-3.1-flash-lite saat model utama gagal (404
         },
         AbortSignal, setTimeout, clearTimeout
     };
-    vm.runInNewContext(source('ai.js'), context);
+    vm.runInNewContext(source('ai/index.js'), context);
     const ai = context.module.exports({});
     const reply = await ai.handleMessage('cek status', 'chat-fallback');
     assert.equal(reply, 'Jawaban fallback');
@@ -139,8 +142,8 @@ test('ai: model pengguna di .env tidak diganti otomatis (hanya awalan models/ di
 test('ai: saran model di pesan error Google hanya dipakai bila diaktifkan', async () => {
     const calls = [];
     const context = {
-        module: { exports: {} }, __dirname: root, console,
-        require: n => require(require.resolve(n, { paths: [root] })),
+        module: { exports: {} }, __dirname: aiDir, console,
+        require: aiRequire,
         process: { env: { LANGUAGE: 'id', GEMINI_API_KEY: 'AQ.Baik', GEMINI_MODEL: 'gemini-3.5-flash-lite', GEMINI_HONOR_MODEL_SUGGESTION: 'true' }, uptime: () => 1 },
         fetch: async url => {
             calls.push(url);
@@ -151,7 +154,7 @@ test('ai: saran model di pesan error Google hanya dipakai bila diaktifkan', asyn
         },
         AbortSignal, setTimeout, clearTimeout
     };
-    vm.runInNewContext(source('ai.js'), context);
+    vm.runInNewContext(source('ai/index.js'), context);
     const ai = context.module.exports({});
     const reply = await ai.handleMessage('halo', 'chat-suggest');
     assert.equal(reply, 'Dari saran');
@@ -161,8 +164,8 @@ test('ai: saran model di pesan error Google hanya dipakai bila diaktifkan', asyn
     // Default: saran TIDAK dipakai, supaya model/tier biaya tidak berpindah diam-diam.
     const calls2 = [];
     const ctx2 = {
-        module: { exports: {} }, __dirname: root, console,
-        require: n => require(require.resolve(n, { paths: [root] })),
+        module: { exports: {} }, __dirname: aiDir, console,
+        require: aiRequire,
         process: { env: { LANGUAGE: 'id', GEMINI_API_KEY: 'AQ.Baik', GEMINI_MODEL: 'gemini-3.5-flash-lite' }, uptime: () => 1 },
         fetch: async url => {
             calls2.push(url);
@@ -173,7 +176,7 @@ test('ai: saran model di pesan error Google hanya dipakai bila diaktifkan', asyn
         },
         AbortSignal, setTimeout, clearTimeout
     };
-    vm.runInNewContext(source('ai.js'), ctx2);
+    vm.runInNewContext(source('ai/index.js'), ctx2);
     const ai2 = ctx2.module.exports({});
     assert.equal(await ai2.handleMessage('halo', 'chat-suggest-2'), 'Dari cadangan');
     assert.equal(calls2.length, 2);

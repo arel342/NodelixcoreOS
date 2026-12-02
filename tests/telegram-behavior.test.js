@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const createTelegram = require(path.join(root, 'telegram'));
+const createTelegram = require(path.join(root, 'services', 'telegram'));
 
 const FAKE = (() => {
     process.env.TELEGRAM_BOT_TOKEN = ['123456', 'TESTTOKEN-abcdefghijklmnopqrstuvwxyz'].join(':');

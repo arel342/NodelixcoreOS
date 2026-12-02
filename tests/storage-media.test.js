@@ -13,7 +13,7 @@ process.env.STORAGE_DEVICE = base;
 process.env.STORAGE_FOLDER = 'upload';
 process.env.STORAGE_MODE = 'root';
 process.env.SU_BIN = '/bin/sh';
-const storage = require('../storage');
+const storage = require('../system/storage');
 const bytes = Buffer.alloc(3 * 65536 + 71);
 for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
 fs.writeFileSync(path.join(root, 'video.mp4'), bytes);

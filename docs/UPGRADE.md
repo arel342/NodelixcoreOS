@@ -57,7 +57,7 @@ cd ~/NodelixcoreOS
 npm run backup          # -> backups/<tanggal-jam>/ berisi .env + data/ + manifest.json
 ```
 
-`backup.js` hanya **membaca dan menyalin**: `.env`, isi `data/` (kalibrasi, kartu pintu,
+`scripts/backup.js` hanya **membaca dan menyalin**: `.env`, isi `data/` (kalibrasi, kartu pintu,
 jadwal, riwayat, audit, perangkat mobile terdaftar), plus `manifest.json` berisi versi,
 commit, branch, dan daftar perubahan lokal yang belum di-commit. File sesi mobile
 (`data/mobile-sessions.json`) tidak disalin karena isinya hanya hash token.
@@ -202,7 +202,7 @@ permintaan non-GET bercookie, berguna bila reverse proxy mengganti header `Host`
 ```bash
 npm install
 npm test                              # semua tes + pemeriksaan sintaks
-node -e "require('./auth'); require('./mobile-auth'); console.log('modul ok')"
+node -e "require('./auth/auth'); require('./auth/mobile-auth'); console.log('modul ok')"
 ```
 
 Lalu di browser:

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const createHistory = require('../ai-history');
+const createHistory = require('../ai/history');
 
 const env = (k, d) => k === 'AI_HISTORY_PERSIST' ? 'true' : d;
 const turn = () => [

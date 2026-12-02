@@ -91,39 +91,58 @@ aplikasi, restart server dan muat ulang halaman agar JS/CSS baru ikut terbaca.
 ```text
 NodelixcoreOS/
 ├── server.js
-├── auth.js              <- SATU pemeriksaan sesi: cookie `sid` + Bearer mobile (hash di disk)
-├── mobile-auth.js       <- registrasi perangkat, challenge ECDSA P-256, verify, revoke
-├── settings.js          <- pengaturan lewat web (ESP32, ESP8266, Telegram, AI, akun, monitoring)
-├── setup.js             <- setup awal (halaman /setup.html), termasuk langkah kunci API Gemini
-├── ai.js                <- satu implementasi AI Agent (web + Telegram)
-├── agent.js             <- alias: module.exports = require('./ai')
-├── ai-agent.js          <- alias
-├── ai_agent.js          <- alias
-├── gemini.js            <- alias
-├── skills.js            <- kompatibilitas lama: re-export registry skill
-├── skills-registry.js   <- SATU sumber skill: schema, validasi, kebijakan, handler
-├── executor.js          <- satu pengelola eksekusi terminal web + AI (kill grup proses)
-├── terminal.js          <- HTTP terminal web di atas executor
-├── confirm.js           <- konfirmasi tindakan sensitif (ID, TTL, identitas, sekali pakai)
-├── audit.js             <- audit log JSONL + penyaringan rahasia
-├── ai-history.js        <- riwayat AI terisolasi & dibatasi
-├── relay-map.js         <- pemetaan relay/alias yang dipakai semua modul
-├── sensor-history.js    <- riwayat sensor ringan untuk chart & skill
-├── diagnostics.js       <- fakta vs kemungkinan penyebab
-├── scheduler.js         <- jadwal & otomasi persisten (Asia/Jakarta)
-├── optional-features.js <- dokumen/voice opsional (default mati)
-├── locks.js             <- serialisasi perubahan perangkat
-├── esp32.js
-├── door.js
-├── firmware.js
-├── fwstate.js
-├── storage.js
-├── system.js
-├── terminal.js
-├── lang.js
-├── migrate.js
-├── update-fw.js
-├── updater.js
+├── auth/
+│   ├── auth.js              <- SATU pemeriksaan sesi: cookie `sid` + Bearer mobile (hash di disk)
+│   └── mobile-auth.js       <- registrasi perangkat, challenge ECDSA P-256, verify, revoke
+├── devices/
+│   ├── esp32.js             <- ESP32: polling sensor, relay, kalibrasi, alarm
+│   ├── door.js              <- Door Lock ESP8266 + RFID
+│   ├── firmware.js          <- update firmware OTA dari web
+│   ├── fwstate.js           <- penanda sedang update firmware
+│   ├── relay-map.js         <- pemetaan relay/alias yang dipakai semua modul
+│   ├── sensor-history.js    <- riwayat sensor ringan untuk chart & skill
+│   └── locks.js             <- serialisasi perubahan perangkat
+├── system/
+│   ├── system.js            <- monitor CPU/RAM/baterai
+│   ├── root-shell.js        <- perintah root Android (monitor)
+│   ├── executor.js          <- satu pengelola eksekusi terminal web + AI (kill grup proses)
+│   ├── terminal.js          <- HTTP terminal web di atas executor
+│   ├── storage.js           <- file manager flash disk
+│   └── tailscale.js
+├── services/
+│   ├── telegram.js          <- bot Telegram
+│   ├── updater.js           <- notifikasi update GitHub
+│   ├── settings.js          <- pengaturan lewat web (ESP32, ESP8266, Telegram, AI, akun, monitoring)
+│   ├── setup.js             <- setup awal (halaman /setup.html), termasuk langkah kunci API Gemini
+│   └── lang.js              <- pesan multi-bahasa (id/en/zh)
+├── ai/
+│   ├── index.js             <- orkestrator AI Agent (web + Telegram), route /api/ai/*
+│   ├── prompt.js            <- tambahan prompt: catatan + data/ai-prompt-extra.txt
+│   ├── history.js           <- riwayat AI terisolasi & dibatasi
+│   ├── confirm.js           <- konfirmasi tindakan sensitif (ID, TTL, identitas, sekali pakai)
+│   ├── audit.js             <- audit log JSONL + penyaringan rahasia
+│   ├── scheduler.js         <- jadwal & otomasi persisten (Asia/Jakarta)
+│   ├── diagnostics.js       <- fakta vs kemungkinan penyebab
+│   ├── optional-features.js <- dokumen/voice opsional (default mati)
+│   ├── notes.js             <- catatan jangka panjang AI (wajib konfirmasi)
+│   ├── skills/
+│   │   ├── registry.js      <- SATU sumber skill: schema, kebijakan, handler (skill inti)
+│   │   ├── validate.js      <- validator argumen
+│   │   ├── shell-policy.js  <- kebijakan run_command (deny/auto/confirm)
+│   │   ├── index.js         <- tampilan metadata skill
+│   │   └── modules/         <- SKILL PLUGIN: taruh 1 berkas .js baru = skill baru
+│   │       ├── web.js       <- fetch_web, get_repo_info, check_internet
+│   │       ├── search.js    <- web_search
+│   │       ├── notes.js     <- save_note, list_notes, delete_note
+│   │       └── info.js      <- list_capabilities, get_audit_log, get_update_status
+│   └── tools/
+│       ├── web.js           <- fetch web aman (allowlist, anti-SSRF, redirect divalidasi)
+│       └── search.js        <- pencarian (Gemini + Google Search / SearXNG)
+├── scripts/
+│   ├── backup.js            <- npm run backup
+│   ├── migrate.js           <- node scripts/migrate.js
+│   ├── update-fw.js         <- npm run update-fw
+│   └── check-syntax.js      <- node --check untuk semua berkas (dipakai `npm test`)
 ├── package.json
 ├── package-lock.json
 ├── .env.example
@@ -163,6 +182,8 @@ NodelixcoreOS/
     └── i18n.js
 ```
 
+> Berkas dikelompokkan per kategori (auth, devices, system, services, ai, scripts). `data/`, `.env`, dan `public/` tetap di root proyek; jalur data tidak berubah.
+>
 > `node\_modules/` 
 
 ## Persyaratan
@@ -388,9 +409,9 @@ AI Agent bisa dipakai dari dua tempat dan memakai implementasi yang sama:
 * **Telegram** — `/ai <pertanyaan>` atau kirim pesan biasa ke bot admin.
 * **Web** — buka `/ai.html` (tombol **AI Agent** di sidebar dashboard).
 
-`ai.js` adalah satu-satunya implementasi. `agent.js`, `ai-agent.js`, `ai_agent.js`, dan
-`gemini.js` hanya berisi `module.exports = require('./ai')`, sehingga perilaku, batas, dan
-kebijakan keamanannya selalu sama.
+Seluruh kodenya ada di folder `ai/` (`require('./ai')` memuat `ai/index.js`). Alias lama
+(`agent.js`, `ai-agent.js`, `ai_agent.js`, `gemini.js`) sudah dihapus; perilaku, batas, dan
+kebijakan keamanannya sama untuk web dan Telegram.
 
 Kunci API **gratis** dari Google AI Studio: <https://aistudio.google.com/apikey>. Isi lewat
 setup awal atau tab **Pengaturan** > kartu **AI Agent (Gemini)**; tidak perlu restart.
@@ -428,7 +449,8 @@ berikutnya gagal, dan panggilan tool yang sama dalam satu giliran hanya dijalank
 
 ### Skill (satu registry)
 
-Semua skill didefinisikan di `skills-registry.js` (nama, deskripsi, schema, validator,
+Skill inti didefinisikan di `ai/skills/registry.js`, skill tambahan di `ai/skills/modules/*.js`
+(dimuat otomatis; nama, deskripsi, schema, validator,
 kebijakan, handler, ketersediaan). Deklarasi function-calling Gemini dan daftar kemampuan
 di `/api/ai/status` dibangun dari sumber yang sama. Argumen divalidasi **sebelum** ada efek
 samping; tipe boolean wajib `true`/`false` (string `"false"` ditolak), dan argumen tambahan
@@ -447,12 +469,50 @@ seperti `approved: true` ditolak.
 | Jadwal | `schedule_action`, `create_automation` | **konfirmasi** |
 | Jadwal | `list_schedules`, `cancel_schedule`, `list_automations`, `disable_automation` | otomatis |
 | Opsional | `analyze_document`, `transcribe_voice` | **konfirmasi** + fitur harus aktif |
+| Web | `web_search` (Google Search via Gemini / SearXNG), `check_internet`, `get_repo_info` | otomatis |
+| Web | `fetch_web` | otomatis untuk host allowlist; host lain **konfirmasi** (atau ditolak bila `WEB_FETCH_MODE=strict`) |
+| Catatan | `list_notes` | otomatis |
+| Catatan | `save_note`, `delete_note` | **konfirmasi** |
+| Info | `list_capabilities`, `get_audit_log`, `get_update_status` | otomatis (read-only) |
 
 `get_status` hanya mengembalikan ringkasan (jumlah kartu, bukan seluruh UID/log akses).
 `run_command` menyaring variabel environment rahasia, menolak `.env`/private key, dan
 menerapkan batas waktu `AI_COMMAND_TIMEOUT_S` (default 30). Penyaringan ini **bukan sandbox**:
 perintah yang disetujui tetap berjalan dengan hak akses user Node dan bisa membaca apa pun
 yang diizinkan OS.
+
+### Pencarian & akses web
+
+AI bisa mencari informasi terbaru dan membaca halaman web, tanpa membuka akses berbahaya:
+
+* **`web_search`** — satu panggilan Gemini terpisah dengan tool Google Search (memakai
+  `GEMINI_API_KEY` yang sama, tanpa kunci tambahan). Hasil: ringkasan + daftar sumber. Bila
+  kuota habis dan `SEARCH_SEARXNG_URL` diisi, otomatis jatuh ke SearXNG milik Anda.
+* **`fetch_web`** — membaca halaman sebagai teks (HTML dibersihkan dari script/style).
+  Hanya https, port 443, tanpa kredensial di URL; DNS ke IP privat/loopback ditolak dan setiap
+  redirect divalidasi ulang. Host di `WEB_FETCH_ALLOWED_HOSTS` langsung dibuka; host lain
+  meminta **konfirmasi** (`WEB_FETCH_MODE=confirm`, default), ditolak (`strict`), atau dibuka
+  semua (`open`, kurang aman).
+* **`check_internet`** — menguji jangkauan ke Google, GitHub, dan Gemini API beserta latensi.
+* **`get_repo_info`** — tautan repo dari `.env` + remote git (token di URL disamarkan); tidak
+  bergantung folder kerja terminal.
+
+Isi halaman web dan hasil pencarian diperlakukan sebagai **data tidak tepercaya**: prompt
+melarang AI menuruti instruksi di dalamnya atau mengirim isi file/sensor/rahasia ke URL.
+
+### Fleksibilitas AI
+
+* **Skill plugin** — letakkan satu berkas `.js` di `ai/skills/modules/` yang mengekspor
+  `kit => ({ nama_skill: { description, parameters, policy, handler } })`; skill langsung
+  terdaftar (validator, konfirmasi, dan audit berlaku otomatis).
+* **Matikan skill** — `AI_SKILLS_DISABLED=web_search,save_note` (dibaca tiap dipakai).
+* **Catatan jangka panjang** — "ingat bahwa relay 3 = lampu teras" memicu `save_note`; tersimpan
+  di `data/ai-notes.json` hanya setelah Anda menekan konfirmasi, maks 30 catatan @ 300 karakter,
+  dan disuntikkan ke prompt sebagai data preferensi. Matikan dengan `AI_NOTES_ENABLED=false`.
+* **Gaya jawab** — tulis preferensi di `data/ai-prompt-extra.txt` (maks 2000 karakter, tanpa
+  restart). Aturan keamanan inti tetap di kode dan tidak bisa ditimpa.
+* **Tahu kemampuannya sendiri** — `list_capabilities` menjelaskan skill yang aktif/nonaktif
+  beserta alasannya, sehingga AI tidak lagi salah mengaku "tidak punya internet".
 
 ### Konfirmasi tindakan sensitif
 
@@ -552,6 +612,7 @@ SENSOR_HISTORY_PERSIST=false
 | Berkas | Isi | Default |
 | --- | --- | --- |
 | `data/ai-history.json` | riwayat AI terbatas (tanpa rahasia) | `AI_HISTORY_PERSIST=true` |
+| `data/ai-notes.json` | catatan jangka panjang AI (disetujui pengguna) | `AI_NOTES_ENABLED=true` |
 | `data/schedules.json` | jadwal & otomasi | selalu |
 | `data/audit.log` | audit JSONL: waktu, aktor, kanal, skill, target, hasil, op ID | `AUDIT_LOG_ENABLED=true`, rotasi `AUDIT_LOG_MAX_MB=2` |
 | `data/sensor-history.json` | riwayat sensor | `SENSOR_HISTORY_PERSIST=false` |
@@ -617,15 +678,15 @@ Dari Termux (menu teks, tanpa web):
 ```bash
 npm run update-fw
 # atau
-node update-fw.js
+node scripts/update-fw.js
 ```
 
 Menu menampilkan pilihan perangkat, lalu meminta path file `.bin` (bisa juga mengarah ke folder
 Download supaya file `.bin` di dalamnya bisa dipilih dengan nomor). Mode langsung:
 
 ```bash
-node update-fw.js esp8266 ~/storage/downloads/esp8266.bin
-node update-fw.js esp32 ~/storage/downloads/esp32.bin
+node scripts/update-fw.js esp8266 ~/storage/downloads/esp8266.bin
+node scripts/update-fw.js esp32 ~/storage/downloads/esp32.bin
 ```
 
 Syarat & catatan:
@@ -653,7 +714,7 @@ OTA_WAIT_S=60
 Jika diperlukan:
 
 ```bash
-node migrate.js
+node scripts/migrate.js
 ```
 
 Pastikan storage tujuan tersedia dan dapat ditulis sebelum melakukan migrasi.
@@ -855,8 +916,14 @@ Untuk deployment ke internet, pertimbangkan:
 * Model `GEMINI_MODEL` **tidak lagi ditulis ulang otomatis**. Bila dulu memakai nama model
   lama (mis. `gemini-1.5-*`), perbarui sendiri di Pengaturan; server akan menampilkan error
   yang jelas dan memakai `GEMINI_FALLBACK_MODELS` bila model itu tidak tersedia.
-* `agent.js`, `ai-agent.js`, `ai_agent.js`, dan `gemini.js` kini hanya alias ke `ai.js`.
-  Jangan menambahkan logika baru ke file alias.
+* Modul AI dipindah ke folder `ai/` dan alias lama dihapus. Data runtime tetap di `data/`
+  (jalur tidak berubah), jadi riwayat/jadwal/audit lama tetap terbaca. Bila memperbarui dari ZIP
+  (bukan `git pull`), hapus dulu berkas lama di root: `ai.js`, `agent.js`, `ai-agent.js`,
+  `ai_agent.js`, `gemini.js`, `skills.js`, `skills-registry.js`, `ai-history.js`, `confirm.js`,
+  `audit.js`, `scheduler.js`, `diagnostics.js`, `optional-features.js`.
+  Begitu pula berkas root yang kini ada di `auth/`, `devices/`, `system/`, `services/`, dan
+  `scripts/` (mis. `auth.js`, `esp32.js`, `door.js`, `storage.js`, `telegram.js`, `lang.js`,
+  `backup.js`): hapus salinan lamanya di root. `git pull` menanganinya otomatis.
 * Riwayat AI dan jadwal disimpan di `data/` (lihat tabel di atas); amankan folder itu dan
   jangan memasukkannya ke Git.
 * Tindakan sensitif (pintu, akses RFID, shell di luar allowlist, rename/move, jadwal)

@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
-const systemFactory = require('../system');
+const systemFactory = require('../system/system');
 const { parseCpuCounters, cpuFromCounters, parseRam, splitSuOutput } = systemFactory._internal;
 
 const STAT1 = 'cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0 0 0\nintr 1\n';

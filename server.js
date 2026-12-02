@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const tsModule = require('./tailscale');
+const tsModule = require('./system/tailscale');
 
 // ================= .env (tanpa dependency tambahan) =================
 const ENV_FILE = path.join(__dirname, '.env');
@@ -47,14 +47,14 @@ server.requestTimeout = boundedMs('REQUEST_TIMEOUT_MS', 900000, 30000, 3600000);
 server.headersTimeout = Math.min(boundedMs('HEADERS_TIMEOUT_MS', 60000, 10000, 120000), server.requestTimeout);
 server.keepAliveTimeout = boundedMs('KEEP_ALIVE_TIMEOUT_MS', 5000, 1000, 30000);
 const PORT = +env('PORT', 3000);
-const storage = require('./storage');   // penyimpanan file di flash disk (lewat su)
-const T = require('./lang');            // pesan server sesuai bahasa aktif (LANGUAGE di .env)
+const storage = require('./system/storage');   // penyimpanan file di flash disk (lewat su)
+const T = require('./services/lang');            // pesan server sesuai bahasa aktif (LANGUAGE di .env)
 
 // ================= SESSION & AUTH (terpusat: cookie web + Bearer mobile) =================
 // Semua pemeriksaan sesi ada di auth.js. Cookie `sid` untuk dashboard tetap seperti
 // sebelumnya (di memori), sedangkan sesi mobile memakai token Bearer yang disimpan
 // sebagai hash di data/mobile-sessions.json sehingga tidak hilang saat server restart.
-const authMod = require('./auth');
+const authMod = require('./auth/auth');
 const auth = authMod({ env, dataDir: path.join(__dirname, 'data'), log: m => console.log(m) });
 const { createLimiter, same } = authMod;
 const { sidOf, createSession, keepOnly, requireAuth, isAuthed, bearerOf } = auth;
@@ -417,24 +417,24 @@ function verifyDashboardPassword(req, res) {
 }
 
 // ================= ESP32 MONITOR =================
-const sensorHistory = require('./sensor-history')({ env });
-const esp32 = require('./esp32')({ app, broadcast, notify, sensorHistory });
+const sensorHistory = require('./devices/sensor-history')({ env });
+const esp32 = require('./devices/esp32')({ app, broadcast, notify, sensorHistory });
 // ================= PINTU RFID (ESP8266) =================
-const door = require('./door')({ app, broadcast, notify, verifyDashboardPassword });
+const door = require('./devices/door')({ app, broadcast, notify, verifyDashboardPassword });
 // ================= UPDATE FIRMWARE ESP (file .bin -> ESP8266 / ESP32) =================
-const firmware = require('./firmware')({ app, broadcast, notify, esp32, door });
+const firmware = require('./devices/firmware')({ app, broadcast, notify, esp32, door });
 // ================= MONITOR SISTEM (CPU/RAM/flash disk) =================
-const system = require('./system')({ app, broadcast });
+const system = require('./system/system')({ app, broadcast });
 
 // ================= EKSEKUSI & KEAMANAN BERSAMA =================
 // Satu executor untuk terminal web + AI, satu set lock untuk perangkat, satu
 // penyimpanan konfirmasi, satu catatan audit, dan satu riwayat sensor.
 let webRunning = false, servicesStarted = false;
-const executor = require('./executor')({ env });
-const locks = require('./locks').createLocks();
-const confirm = require('./confirm')({ env });
-const audit = require('./audit')({ env });
-const optional = require('./optional-features')({ env, storage });
+const executor = require('./system/executor')({ env });
+const locks = require('./devices/locks').createLocks();
+const confirm = require('./ai/confirm')({ env });
+const audit = require('./ai/audit')({ env });
+const optional = require('./ai/optional-features')({ env, storage });
 
 // Objek dependensi DIPAKAI BERSAMA oleh registry, AI, penjadwal, dan Telegram.
 const skillDeps = {
@@ -443,14 +443,14 @@ const skillDeps = {
     diagnostics: null,
     isWebEnabled: () => webRunning
 };
-const diagnostics = require('./diagnostics')({ deps: skillDeps, env });
+const diagnostics = require('./ai/diagnostics')({ deps: skillDeps, env });
 skillDeps.diagnostics = diagnostics;
 
 // ================= REGISTRY SKILL (satu sumber untuk AI) =================
-const registry = require('./skills-registry')({ deps: skillDeps, env });
+const registry = require('./ai/skills/registry')({ deps: skillDeps, env });
 
 // ================= TERMINAL COMMAND (Pengaturan > Terminal) =================
-const terminalMod = require('./terminal')({ app, saveEnv, executor });
+const terminalMod = require('./system/terminal')({ app, saveEnv, executor });
 
 function setWebEnabled(enabled) {
     if (enabled) return new Promise((resolve, reject) => {
@@ -494,7 +494,7 @@ const ai = require('./ai')({
 });
 
 // ================= TELEGRAM =================
-const telegram = require('./telegram')({
+const telegram = require('./services/telegram')({
     esp32, door, setWebEnabled, isWebEnabled: () => webRunning, ai,
     locks, optional, storage
 });
@@ -513,14 +513,15 @@ function lanBaseUrl() {
         .map(i => i.address);
     return `http://${ips[0] || 'localhost'}:${env('PORT', 3000)}`;
 }
-const updater = require('./updater')({
+const updater = require('./services/updater')({
     app, env, broadcast, notify, rootDir: __dirname,
     dashboardUrl: () => lanBaseUrl(),
     log: console.log
 });
+skillDeps.updater = updater;   // dipakai skill AI get_update_status (read-only)
 
 // ================= JADWAL & OTOMASI =================
-const scheduler = require('./scheduler')({
+const scheduler = require('./ai/scheduler')({
     env, registry, sensorHistory, notify, log: console.log
 });
 skillDeps.scheduler = scheduler;
@@ -528,20 +529,20 @@ skillDeps.scheduler = scheduler;
 // ================= PENGATURAN LEWAT WEB (tab Pengaturan) =================
 // Semua nilai .env penting bisa diubah dari browser: IP/port/kunci API ESP32 & ESP8266,
 // Telegram, batas alarm monitoring, sampai akun admin. Tidak perlu mengedit .env di Termux.
-const settings = require('./settings')({ app, saveEnv, esp32, door, telegram, ai, auth: authDeps });
+const settings = require('./services/settings')({ app, saveEnv, esp32, door, telegram, ai, auth: authDeps });
 
 // ================= MOBILE AUTH (ECDSA P-256 + Bearer token) =================
 // Endpoint /api/mobile/* menambah dukungan aplikasi Android tanpa mengubah jalur web:
 // registrasi perangkat (wajib password admin), challenge 32 byte sekali pakai, verifikasi
 // tanda tangan SHA256withECDSA, sesi Bearer yang tahan restart, dan pencabutan perangkat.
-const mobileAuth = require('./mobile-auth')({
+const mobileAuth = require('./auth/mobile-auth')({
     app, env, auth, dataDir: path.join(__dirname, 'data'),
     verifyAdminPassword: verifyDashboardPassword,
     log: m => console.log(m)
 });
 
 // ================= SETUP AWAL (halaman /setup.html) =================
-require('./setup')({ app, saveEnv, settings, esp32, door, telegram, ai, auth: authDeps, startDevices });
+require('./services/setup')({ app, saveEnv, settings, esp32, door, telegram, ai, auth: authDeps, startDevices });
 
 wss.on('connection', ws => {
     broadcast({ type: 'DEVICE_COUNT', count: wss.clients.size });

@@ -22,11 +22,11 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
-const T = require('../lang');
-const fwstate = require('../fwstate');
-const createAuth = require('../auth');
-const createUpdater = require('../updater');
-const createSetup = require('../setup');
+const T = require('../services/lang');
+const fwstate = require('../devices/fwstate');
+const createAuth = require('../auth/auth');
+const createUpdater = require('../services/updater');
+const createSetup = require('../services/setup');
 
 const envFrom = obj => (k, d) => (obj[k] === undefined || obj[k] === '' ? d : obj[k]);
 const tick = () => new Promise(r => setImmediate(r));
@@ -66,7 +66,7 @@ function esp32Fixture({ env = {}, data, relay } = {}) {
         AbortSignal,
         setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
         clearTimeout(id) { timers.delete(id); },
-        require: n => n === './lang' ? T : n === './fwstate' ? fwstate : n === 'fs' ? fakeFs : n === 'path' ? path : require(n),
+        require: n => n === '../services/lang' ? T : n === './fwstate' ? fwstate : n === 'fs' ? fakeFs : n === 'path' ? path : require(n),
         process: { env: { ESP32_IP: '192.168.1.50', ESP32_PORT: '80', ESP32_API_KEY: 'kunci', LANGUAGE: 'id', TELEGRAM_ALERTS: 'false', ...env } },
         fetch: async (url, options = {}) => {
             requests.push({ url, options });
@@ -79,7 +79,7 @@ function esp32Fixture({ env = {}, data, relay } = {}) {
             return { ok: true, status: 200, json: async () => d };
         }
     };
-    vm.runInNewContext(source('esp32.js'), context);
+    vm.runInNewContext(source('devices/esp32.js'), context);
     const app = {
         get: (u, f) => { routes['GET ' + u] = f; },
         post: (u, f) => { routes['POST ' + u] = f; }
@@ -222,7 +222,7 @@ function doorFixture({ env = {}, status, command, db = {} } = {}) {
         AbortSignal,
         setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
         clearTimeout(id) { timers.delete(id); },
-        require: n => n === './lang' ? T : n === './fwstate' ? fwstate : n === 'fs' ? fakeFs : n === 'path' ? path : require(n),
+        require: n => n === '../services/lang' ? T : n === './fwstate' ? fwstate : n === 'fs' ? fakeFs : n === 'path' ? path : require(n),
         process: { env: { DOOR_IP: 'device.test', DOOR_PORT: '80', DOOR_API_KEY: 'k', LANGUAGE: 'id', TELEGRAM_ALERTS: 'false', ...env } },
         fetch: async (url, options = {}) => {
             requests.push({ url, options });
@@ -233,7 +233,7 @@ function doorFixture({ env = {}, status, command, db = {} } = {}) {
             return { ok: true, status: 200, json: async () => j };
         }
     };
-    vm.runInNewContext(source('door.js'), context);
+    vm.runInNewContext(source('devices/door.js'), context);
     const app = Object.fromEntries(['get', 'post', 'delete'].map(m => [m, (u, f) => { routes[m + ' ' + u] = f; }]));
     const api = context.module.exports({
         app, broadcast: m => broadcast.push(m), notify: () => { },
