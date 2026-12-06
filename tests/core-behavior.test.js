@@ -235,7 +235,7 @@ test('struktur: berkas root dikelompokkan per kategori (auth, devices, system, s
     const layout = {
         auth: ['auth.js', 'mobile-auth.js'],
         devices: ['esp32.js', 'door.js', 'firmware.js', 'fwstate.js', 'relay-map.js', 'sensor-history.js', 'locks.js'],
-        system: ['system.js', 'root-shell.js', 'executor.js', 'terminal.js', 'tailscale.js', 'storage.js'],
+        system: ['system.js', 'root-shell.js', 'executor.js', 'terminal.js', 'tailscale.js', 'ssh.js', 'storage.js'],
         services: ['telegram.js', 'updater.js', 'settings.js', 'setup.js', 'lang.js'],
         scripts: ['backup.js', 'migrate.js', 'update-fw.js', 'check-syntax.js']
     };
