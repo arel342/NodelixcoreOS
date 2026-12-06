@@ -435,3 +435,12 @@ tanpa login.
   dapat membedakan "tidak ada endpoint" dari "salah metode" (`405`).
 - Stack trace dan detail internal tidak pernah dikirim ke klien; kesalahan server
   menjadi `500` dengan pesan umum.
+
+## SSH (wajib login dashboard)
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /api/ssh/info` | Status server SSH bawaan: `enabled`, `running`, `port`, `user` (= `ADMIN_USERNAME`), `fingerprint`, `sessions`, `pty`, dan perintah siap-salin (`tailscale`, `tailscaleMagicDns`, `lan`) |
+| `POST /api/ssh/enabled` `{enabled:boolean}` | Hidupkan/matikan SSH. Mati = sesi terbuka diputus. 409 bila paket `ssh2` belum terpasang atau password dashboard belum dibuat |
+
+Login SSH memakai username dan password dashboard; tidak ada kredensial terpisah.
