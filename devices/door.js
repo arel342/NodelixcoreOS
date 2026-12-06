@@ -39,9 +39,13 @@ module.exports = ({ app, broadcast, notify, verifyDashboardPassword }) => {
     const configured = () => !!E('DOOR_IP', '');
 
     async function call(p, method = 'GET', body, extraHeaders = {}) {
-        const h = { 'X-API-Key': E('DOOR_API_KEY', ''), ...extraHeaders };
+        const h = { 'X-API-Key': E('DOOR_API_KEY', ''), 'Connection': 'close', ...extraHeaders };
         if (body !== undefined) h['Content-Type'] = 'text/plain';
-        const r = await fetch(base() + p, { method, headers: h, body, signal: AbortSignal.timeout(2500) });
+        // ESP8266 lebih lambat daripada ESP32: beri waktu jawab 5 detik (sebelumnya 2,5 dtk)
+        // agar polling/perintah yang responsnya lambat tidak dianggap gagal. 'Connection: close'
+        // memastikan tiap permintaan pakai koneksi TCP baru, menghindari koneksi keep-alive
+        // usang ke ESP8266 yang bisa membuat polling gagal secara acak.
+        const r = await fetch(base() + p, { method, headers: h, body, signal: AbortSignal.timeout(5000) });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
     }
@@ -208,7 +212,10 @@ module.exports = ({ app, broadcast, notify, verifyDashboardPassword }) => {
         try { ingest(await call('/api/status')); }
         catch (e) {
             fails++;
-            if (fails >= 3 && online) {
+            // Ambang offline dinaikkan 3 -> 5 gagal berturut-turut: ESP8266 sering memberi
+            // respons lambat sesekali (WiFi/beban). Dengan ambang lebih longgar, miss singkat
+            // tidak langsung mematikan kontrol pintu dari dashboard (online tetap dipertahankan).
+            if (fails >= 5 && online) {
                 online = false; enrollUntil = 0;
                 log('bad', 'offline');
                 if (!fwstate.isBusy('esp8266')) tg(T('door.tgOff', { e: e.message }), 'door_off', 300000);   // saat OTA wajar tidak menjawab

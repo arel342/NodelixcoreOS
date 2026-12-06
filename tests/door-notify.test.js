@@ -61,13 +61,14 @@ function fixture(script) {
 }
 
 test('notifikasi "kembali online" dibatasi jeda 5 menit meski device flap berulang', async () => {
-    // Pola: online -> 3 gagal (offline) -> online -> 3 gagal (offline) -> online.
+    // Pola: online -> 5 gagal (offline) -> online -> 5 gagal (offline) -> online.
+    // Dengan ambang offline 5, device turun offline hanya setelah 5 gagal berturut-turut.
     // Tanpa jeda, dua transisi kembali-online akan mengirim dua notifikasi; dengan jeda
     // 5 menit, notifikasi kedua ditekan.
-    const f = fixture(['ok', 'fail', 'fail', 'fail', 'ok', 'fail', 'fail', 'fail', 'ok']);
+    const f = fixture(['ok', 'fail', 'fail', 'fail', 'fail', 'fail', 'ok', 'fail', 'fail', 'fail', 'fail', 'fail', 'ok']);
     f.door.start();
     await f.flush();                                   // poll #1: online pertama (tanpa notif)
-    for (let i = 0; i < 8; i++) await f.tick();       // poll #2..#9
+    for (let i = 0; i < 12; i++) await f.tick();       // poll #2..#13
 
     const onlineCount = f.notes.filter(n => n.includes('kembali online')).length;
     const offlineCount = f.notes.filter(n => n.includes('tidak merespons')).length;
@@ -77,10 +78,10 @@ test('notifikasi "kembali online" dibatasi jeda 5 menit meski device flap berula
 });
 
 test('notifikasi offline->online tetap dikirim sekali saat flap pertama', async () => {
-    const f = fixture(['ok', 'fail', 'fail', 'fail', 'ok']);
+    const f = fixture(['ok', 'fail', 'fail', 'fail', 'fail', 'fail', 'ok']);
     f.door.start();
     await f.flush();
-    for (let i = 0; i < 4; i++) await f.tick();
+    for (let i = 0; i < 6; i++) await f.tick();
 
     const onlineNotes = f.notes.filter(n => n.includes('kembali online'));
     assert.equal(onlineNotes.length, 1, 'transisi kembali-online pertama tetap diberi tahu');
