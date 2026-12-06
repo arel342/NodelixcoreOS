@@ -206,3 +206,14 @@
 .fw-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 @keyframes fwmove{to{background-position:28px 0}}
 @media(prefers-reduced-motion:reduce){.fw-bar.busy>i{animation:none}}
+
+.ssh-state{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin-bottom:10px}
+.ssh-dot{width:10px;height:10px;border-radius:50%;background:#94a3b8;flex:none}
+.ssh-dot.on{background:#16a34a}.ssh-dot.err{background:#dc2626}
+.ssh-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin-bottom:12px}
+.ssh-kv .k{color:var(--mut,#64748b)}.ssh-kv .v{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.ssh-row{margin-top:10px}.ssh-row .l{font-size:12px;color:var(--mut,#64748b);margin-bottom:4px}
+.ssh-cmd{display:flex;align-items:stretch;gap:6px}
+.ssh-cmd code{flex:1;min-width:0;background:var(--ink);color:#dbe6fb;border-radius:10px;padding:9px 12px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
+.ssh-cmd button{flex:none;border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 12px;font-size:12px;cursor:pointer}
+.ssh-cmd button:hover{background:#eef5fc;border-color:#2f78be}

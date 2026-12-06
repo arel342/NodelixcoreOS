@@ -553,6 +553,23 @@
                     <!-- Kartu Perangkat & Integrasi (diisi settings.js): ESP32, ESP8266, Telegram, akun, server, monitoring -->
                     <div id="settings-root"></div>
 
+                    <div class="card" id="ssh-card">
+                        <div class="head" style="margin-bottom:6px">
+                            <span class="mut" data-i18n="ssh.title">SSH</span>
+                            <span style="display:flex;align-items:center;gap:4px">
+                                <button type="button" class="tm-sw" id="ssh-switch" role="switch" aria-checked="false" aria-label="Aktifkan SSH" onclick="sshToggle()"><span class="sw"></span></button>
+                            </span>
+                        </div>
+                        <p class="dr-hint" style="margin:8px 0 12px" data-i18n="ssh.desc">Masuk ke HP server dari terminal laptop.</p>
+                        <div id="ssh-body" hidden>
+                            <div class="ssh-state" id="ssh-state"></div>
+                            <div class="ssh-kv" id="ssh-kv"></div>
+                            <div id="ssh-cmds"></div>
+                        </div>
+                        <div class="tm-off" id="ssh-offmsg" data-i18n="ssh.offMsg">SSH sedang dimatikan.</div>
+                        <p class="dr-hint" style="margin-top:12px" data-i18n="ssh.warn">Hati-hati.</p>
+                    </div>
+
                     <div class="card" id="term-card">
                         <div class="head" style="margin-bottom:6px">
                             <span class="mut" data-i18n="term.title">Terminal</span>
@@ -818,6 +835,7 @@
             if (tab === 'system' && window.loadSystem) loadSystem();
             if (window.fwOpen && window.fwClose) { tab === 'firmware' ? fwOpen() : fwClose(); }
             if (tab === 'settings' && window.loadTerminal) loadTerminal();
+            if (tab === 'settings' && window.loadSsh) loadSsh();
             if (tab === 'settings' && window.loadSettings) loadSettings();
             if (window.innerWidth < 768) document.getElementById('sidebar').classList.add('-translate-x-full');
         }
@@ -1428,6 +1446,7 @@
     <script src="system.js"></script>
     <script src="firmware.js"></script>
     <script src="terminal.js"></script>
+    <script src="ssh.js"></script>
     <script src="settings.js"></script>
     <script src="update.js"></script>
 </body>
