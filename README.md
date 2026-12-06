@@ -108,7 +108,8 @@ NodelixcoreOS/
 │   ├── executor.js          <- satu pengelola eksekusi terminal web + AI (kill grup proses)
 │   ├── terminal.js          <- HTTP terminal web di atas executor
 │   ├── storage.js           <- file manager flash disk
-│   └── tailscale.js
+│   ├── tailscale.js
+│   └── ssh.js               <- server SSH bawaan (login = akun dashboard), saklar di Pengaturan
 ├── services/
 │   ├── telegram.js          <- bot Telegram
 │   ├── updater.js           <- notifikasi update GitHub
@@ -1129,6 +1130,63 @@ Autentikasi mobile menggunakan ECDSA P-256 dan sesi Bearer. Jangan membagikan to
 - Hindari mengaktifkan terminal web kecuali benar-benar diperlukan.
 - Jangan mengunggah file `.env`, token Telegram, API key, data sesi, atau private key ke GitHub.
 - HTTP di dalam Tailnet tetap bukan HTTPS end-to-end aplikasi. Untuk kebutuhan TLS, gunakan konfigurasi HTTPS/reverse proxy yang benar dan sesuaikan origin aplikasi.
+
+## SSH dari laptop (Kali Linux) dan dari luar WiFi lewat Tailscale
+
+NodelixcoreOS punya **server SSH bawaan** yang berjalan di dalam proses Node: cukup `npm start`, tanpa memasang atau menjalankan `sshd` terpisah. **Login SSH memakai username dan password dashboard** (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). Jika password dashboard diganti, login SSH otomatis ikut berganti.
+
+### Menghidupkan
+
+```bash
+npm install      # sekali, untuk memasang paket ssh2
+npm start
+```
+
+Buka dashboard > **Pengaturan > SSH**, lalu hidupkan saklarnya (default mati; pilihan disimpan di `.env` sebagai `SSH_ENABLE`). Kartu itu menampilkan status, sidik jari server, dan perintah siap-salin dengan tombol **Salin**. Port bawaan **2222** (`SSH_PORT`).
+
+### Menyambung dari laptop Kali Linux
+
+```bash
+ssh -p 2222 USERNAME_DASHBOARD@IP-HP          # WiFi yang sama
+ssh -p 2222 USERNAME_DASHBOARD@100.x.y.z      # dari mana saja lewat Tailscale
+```
+
+Untuk akses dari luar WiFi: pasang Tailscale di HP **dan** laptop (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`, akun yang sama), isi `TAILSCALE_ENABLE=true` di `.env`, lalu pakai IP `100.x.y.z` dari kartu SSH. Saat pertama menyambung, cocokkan sidik jari yang ditampilkan SSH dengan yang ada di kartu SSH dashboard.
+
+Yang tersedia:
+
+| Kebutuhan | Perintah |
+|---|---|
+| Shell interaktif | `ssh -p 2222 user@host` |
+| Satu perintah saja | `ssh -p 2222 user@host 'df -h'` |
+| Buka dashboard dari laptop | `ssh -p 2222 -N -L 3000:localhost:3000 user@host`, lalu buka `http://localhost:3000` |
+| Kirim/ambil file | `scp -O -P 2222 file.txt user@host:~/` (perlu `pkg install openssh` di HP agar binary `scp` ada) |
+
+SFTP dan port-forward ke alamat selain `localhost` **ditolak** (hanya `ssh -L` ke HP itu sendiri). Agar `nano`/`vim`/Tab/panah berfungsi, pasang `pkg install util-linux` di Termux; tanpa itu server memakai mode baris sederhana.
+
+### Keamanan
+
+- Hanya autentikasi password. Gagal 5 kali dari satu IP diblokir 5 menit; maksimum 4 percobaan per koneksi; koneksi yang tidak login dalam 30 detik diputus.
+- Siapa pun yang tahu password dashboard memperoleh shell penuh di HP. Pakai password kuat.
+- **Jangan** port-forward port SSH di router. Tailscale sudah cukup dan tidak membuka port ke internet.
+- Shell SSH tidak mewarisi rahasia aplikasi (password admin, token Telegram, API key) dari environment.
+- SSH tidak bergantung pada saklar Terminal web; keduanya independen.
+- Kunci host disimpan di `data/ssh_host_ed25519` (izin 600). Jangan dibagikan atau diunggah ke GitHub; hapus file itu untuk membuat kunci baru (klien akan diminta memverifikasi ulang).
+
+### API (wajib login dashboard)
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /api/ssh/info` | Status, port, user, sidik jari, jumlah sesi, dan perintah siap-salin |
+| `POST /api/ssh/enabled` `{enabled:boolean}` | Hidupkan/matikan SSH (mematikan juga memutus sesi yang terbuka) |
+
+### Pemecahan masalah
+
+- **Saklar menolak dihidupkan dengan pesan ssh2**: jalankan `npm install` di folder server lalu restart.
+- **`Connection refused`**: saklar SSH masih mati, atau port berbeda (`SSH_PORT`).
+- **`Permission denied`**: username/password harus sama dengan login dashboard; 5 kali salah memblokir IP itu 5 menit.
+- **Timeout dari luar WiFi**: cek `tailscale status` di kedua perangkat, dan ACL Tailscale mengizinkan port 2222.
+- **Putus saat layar HP mati**: matikan optimasi baterai untuk Termux dan Tailscale, dan jalankan `termux-wake-lock`.
 
 ## NodelixcoreOS Mobile — Source dan APK
 

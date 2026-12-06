@@ -454,6 +454,48 @@ const registry = require('./ai/skills/registry')({ deps: skillDeps, env });
 // ================= TERMINAL COMMAND (Pengaturan > Terminal) =================
 const terminalMod = require('./system/terminal')({ app, saveEnv, executor });
 
+// ================= SSH (server bawaan; login = akun dashboard; saklar di Pengaturan) =================
+// Didaftarkan SETELAH gerbang login (requireAuth) dan tidak ada di PUBLIC_API.
+const sshModule = require('./system/ssh');
+const sshSrv = sshModule({ env, executor, same, createLimiter, dataDir: path.join(__dirname, 'data'), getWebPort: () => PORT, log: m => console.log(m) });
+async function tailscaleHostInfo() {
+    if (String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() !== 'true') return {};
+    const [st, ip] = await Promise.all([tsModule.tailscaleStatus(), tsModule.tailscaleIp()]);
+    return { ip: ip || (st && st.tailscaleIp) || env('TAILSCALE_IP', ''), dnsName: st && st.dnsName };
+}
+async function sshInfo() {
+    const st = sshSrv.status();
+    const ts = await tailscaleHostInfo();
+    const mk = host => host ? sshModule.buildCommands({ user: st.user, host, port: st.port, webPort: PORT }) : null;
+    const magic = ts.dnsName ? String(ts.dnsName).replace(/\.$/, '') : '';
+    const lan = sshModule.lanAddresses();
+    return {
+        ...st,
+        tailscale: mk(ts.ip), tailscaleMagicDns: mk(magic), lan: mk(lan[0]),
+        hosts: { tailscale: ts.ip || null, magicDns: magic || null, lan }
+    };
+}
+app.get('/api/ssh/info', async (req, res) => {
+    try { res.json(await sshInfo()); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/ssh/enabled', async (req, res) => {
+    const value = (req.body || {}).enabled;
+    if (typeof value !== 'boolean') return res.status(400).json({ success: false, error: 'Nilai "enabled" harus boolean true/false.' });
+    try {
+        if (value) {
+            await sshSrv.start();            // gagal (port dipakai / ssh2 belum ada) -> tidak disimpan
+            saveEnv('SSH_ENABLE', 'true');
+        } else {
+            saveEnv('SSH_ENABLE', 'false');
+            await sshSrv.stop();
+        }
+        res.json({ success: true, enabled: value, message: T(value ? 'ssh.on' : 'ssh.off'), info: await sshInfo() });
+    } catch (e) {
+        const key = e.code === 'NO_SSH2' ? 'ssh.needDep' : e.code === 'NO_PASSWORD' ? 'ssh.needPassword' : 'ssh.startFail';
+        res.status(e.code === 'NO_SSH2' || e.code === 'NO_PASSWORD' ? 409 : 500).json({ success: false, error: T(key) + (key === 'ssh.startFail' ? ' (' + e.message + ')' : '') });
+    }
+});
+
 function setWebEnabled(enabled) {
     if (enabled) return new Promise((resolve, reject) => {
         if (server.listening) { webRunning = true; return resolve(true); }
@@ -793,12 +835,23 @@ async function printBanner() {
     console.log(`Pintu RFID  : http://${env('DOOR_IP', '(belum diisi)')}:${env('DOOR_PORT', 80)}`);
     console.log(`AI Agent    : ${env('GEMINI_API_KEY') ? 'kunci Gemini terisi (model ' + env('GEMINI_MODEL', 'gemini-3.5-flash-lite') + ')' : 'GEMINI_API_KEY kosong - isi lewat setup awal atau tab Pengaturan'}`);
     console.log(tsBannerLine);
+    if (sshSrv.enabled()) {
+        try {
+            const si = await sshInfo();
+            console.log(`SSH         : ${si.running ? 'aktif' : 'GAGAL jalan' + (si.error ? ' (' + si.error + ')' : '')} · login = akun dashboard (${si.user}) · port ${si.port}`);
+            if (si.tailscale) console.log(`  dari luar  : ${si.tailscale.ssh}   (Tailscale)`);
+            if (si.lan) console.log(`  WiFi sama  : ${si.lan.ssh}`);
+        } catch (e) { console.log('SSH         : gagal membaca status (' + e.message + ')'); }
+    } else {
+        console.log('SSH         : mati (hidupkan di dashboard: Pengaturan > SSH)');
+    }
     storage.status().then(st => console.log(st.ready ? `Penyimpanan : ${st.root} (siap, mode ${st.mode})` : `PENYIMPANAN BELUM SIAP: ${st.message}`));
     console.log('=================================');
 }
 
-setWebEnabled(true).then(() => {
+setWebEnabled(true).then(async () => {
     webRunning = true;
+    await sshSrv.autostart();
     printBanner();
     if (setupRequired()) console.log('[Setup] ' + T('setup.startLog'));
     else startDevices();
