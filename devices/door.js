@@ -180,8 +180,12 @@ module.exports = ({ app, broadcast, notify, verifyDashboardPassword }) => {
         raw = j; fails = 0; lastOk = Date.now(); lastError = ''; lastErrorAt = 0;
         if (!online) {
             online = true;
-            // Saat OTA, ESP memang berhenti menjawab sejenak -> jangan kirim pesan "kembali online"
-            if (everOnline && !fwstate.isBusy('esp8266')) { log('info', 'backOnline'); tg(T('door.tgOn'), 'door_on', 0); }
+            // Saat OTA, ESP memang berhenti menjawab sejenak -> jangan kirim pesan "kembali online".
+            // Jeda 5 menit (sama seperti notifikasi offline dan modul ESP32): ESP8266 sering
+            // mengalami flap singkat (WiFi/respons lambat) padahal perangkat sehat, dan tanpa
+            // jeda setiap transisi offline->online akan mengirim notifikasi "kembali online"
+            // terus-menerus.
+            if (everOnline && !fwstate.isBusy('esp8266')) { log('info', 'backOnline'); tg(T('door.tgOn'), 'door_on', 300000); }
             everOnline = true;
         }
         if (j.boot !== boot) { boot = j.boot; cursor = 0; }                     // ESP restart: nomor event mulai lagi dari 1

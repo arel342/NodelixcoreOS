@@ -273,11 +273,13 @@ app.get('/api/tailscale/status', async (req, res) => {
         const enabled = String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() === 'true';
         const status = enabled ? await tsModule.tailscaleStatus() : { ok: false, code: 'disabled' };
         const origin = tsModule.tailscaleOrigin(process.env);
+        const detectedIp = enabled ? (await tsModule.tailscaleIp()) || (status && status.tailscaleIp) || '' : '';
         res.json({
             enabled,
             status,
             configuredOrigin: origin || '',
             ip: String(env('TAILSCALE_IP', '')),
+            detectedIp,
             port: env('TAILSCALE_PORT', env('PORT', '3000'))
         });
     } catch (e) {
@@ -765,9 +767,11 @@ async function printBanner() {
     let tsBannerLine = 'Tailscale   : nonaktif (set TAILSCALE_ENABLE=true di .env)';
     if (String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() === 'true') {
         const ts = await tsModule.tailscaleStatus();
+        const tsIp = await tsModule.tailscaleIp();   // `tailscale ip -4` — IPv4 kanonik yang dapat dijangkau klien
         const tsOrigin = tsModule.tailscaleOrigin(process.env);
-        if (ts.ok && ts.tailscaleIp) {
-            tsBannerLine = `Tailscale   : http://${ts.tailscaleIp}:${port} (online: ${ts.online ? 'ya' : 'tidak'})`;
+        const tsShowIp = tsIp || ts.tailscaleIp;
+        if (ts.ok && tsShowIp) {
+            tsBannerLine = `Tailscale   : http://${tsShowIp}:${port} (online: ${ts.online ? 'ya' : 'tidak'})`;
         } else if (tsOrigin) {
             tsBannerLine = `Tailscale   : ${tsOrigin} (konfigurasi manual)`;
         } else {
