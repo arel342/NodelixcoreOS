@@ -193,7 +193,10 @@ void pushEv(const char* type, const String& uid) {
   strncpy(e.uid, uid.c_str(), 23); e.uid[23] = 0;
 }
 void showMsg(const String& a, const String& b, uint32_t ms) { m1 = a; m2 = b; msgUntil = millis() + ms; }
-bool serverOk() { return lastPoll != 0 && (millis() - lastPoll) < 8000; }
+// Ambang "Server ON" dinaikkan 8 -> 15 detik: polling server tiap ~1 detik, tetapi ESP8266
+// bisa memberi respons lambat sesekali (WiFi/beban). Dengan ambang lebih longgar, miss singkat
+// tidak langsung menampilkan "Server OFF" di LCD sehingga tampilan stabil dan kontrol tetap.
+bool serverOk() { return lastPoll != 0 && (millis() - lastPoll) < 15000; }
 bool hasCard(const String& u) { for (int i = 0; i < nCards; i++) if (cards[i] == u) return true; return false; }
 bool isAdminCard(const String& u) { for (int i = 0; i < nCards; i++) if (cards[i] == u) return adminCards[i]; return false; }
 int enrollLeft() { if (!enrolling) return 0; int32_t l = (int32_t)(enrollUntil - millis()); return l > 0 ? (l + 999) / 1000 : 0; }
