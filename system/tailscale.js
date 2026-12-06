@@ -21,7 +21,13 @@ function tailscaleStatus() {
                 try {
                     const data = JSON.parse(stdout);
                     const self = data.Self || {};
-                    const ip = (self.TailscaleIPs && self.TailscaleIPs[0]) || (self.DNSName || '');
+                    // TailscaleIPs bisa berurutan IPv6 lebih dulu; ambil IPv4 yang dapat
+                    // dijangkau klien Tailnet (IPv6 sering tidak terrouting langsung). Fungsi
+                    // tailscaleIp() (`tailscale ip -4`) tetap dipakai server sebagai sumber
+                    // IPv4 kanonik di banner/status.
+                    const ips = Array.isArray(self.TailscaleIPs) ? self.TailscaleIPs : [];
+                    const v4 = ips.find(x => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(x)));
+                    const ip = v4 || ips[0] || (self.DNSName || '');
                     resolve({
                         ok: true,
                         online: self.Online !== undefined ? self.Online : null,
