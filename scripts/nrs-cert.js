@@ -2,14 +2,13 @@
 //
 //   node scripts/nrs-cert.js                       -> CA lokal + sertifikat server (IP LAN otomatis)
 //   node scripts/nrs-cert.js --ip 192.168.1.20,100.64.0.5 --host nodelix.local
-//   node scripts/nrs-cert.js tailscale             -> sertifikat Let's Encrypt via `tailscale cert`
+//   node scripts/nrs-cert.js --ip 100.x.y.z       -> sertifikat untuk IP Tailscale Android (tanpa CLI)
 //
 // Hasil di data/tls/. Setelah itu RESTART server (npm start). Butuh `openssl`
 // (Termux: pkg install openssl-tool). Kunci privat hanya ditulis ke data/tls dengan izin 600.
 //
-// PENTING: Android hanya mempercayai CA sistem. Sertifikat CA lokal (nrs-ca.pem) baru
-// diterima aplikasi NRS bila aplikasi dikonfigurasi mempercayai CA pengguna
-// (lihat docs/NRS.md bagian 3). Jalur tanpa perubahan aplikasi: mode `tailscale`.
+// CA lokal nrs-ca.pem sudah ditanam sebagai trust anchor aplikasi NRS (res/raw/nrs_ca.pem).
+// Jangan mengganti CA setelah APK dibangun kecuali public CA di aplikasi ikut diperbarui.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -40,17 +39,9 @@ function done(certFile, keyFile, extra = []) {
 }
 
 if (args[0] === 'tailscale') {
-    let name = opt('host');
-    try {
-        if (!name) name = String(JSON.parse(run('tailscale', ['status', '--json']).toString()).Self.DNSName || '').replace(/\.$/, '');
-    } catch (e) { console.error('Tidak bisa membaca status Tailscale:', e.message); process.exit(1); }
-    if (!name) { console.error('Nama DNS Tailscale tidak ditemukan. Aktifkan MagicDNS + HTTPS di admin Tailscale, atau pakai --host.'); process.exit(1); }
-    const cert = path.join(dir, 'nrs-cert.pem'), key = path.join(dir, 'nrs-key.pem');
-    try { run('tailscale', ['cert', '--cert-file', cert, '--key-file', key, name]); }
-    catch (e) { console.error('tailscale cert gagal:', String(e.stderr || e.message).trim()); process.exit(1); }
-    done(cert, key, [`  Alamat di aplikasi NRS: wss://${name}:${process.env.NRS_TLS_PORT || 3443}`,
-        '  Sertifikat ini dipercaya Android tanpa perubahan aplikasi. Jalankan ulang tiap ~60 hari (atau lewat cron); server memuat ulang berkas tiap 6 jam.']);
-    process.exit(0);
+    console.error('Mode tailscale membutuhkan CLI tailscale cert dan tidak didukung aplikasi Tailscale Android.');
+    console.error('Gunakan: node scripts/nrs-cert.js --ip <IP-TAILSCALE> [--ip <IP-LAN>]');
+    process.exit(2);
 }
 
 // ---- mode lokal: CA + sertifikat server ----
@@ -86,9 +77,9 @@ try {
     run('openssl', ['x509', '-req', '-in', csr, '-CA', caPem, '-CAkey', caKey, '-CAcreateserial', '-out', cert, '-days', '825', '-extfile', ext]);
     console.log('Sertifikat server berlaku untuk:', san);
     done(cert, key, [
-        '\nPasang CA di HP server (Pengaturan > Keamanan > Enkripsi & kredensial > Instal sertifikat > Sertifikat CA):',
-        '  berkas: ' + caPem + '  (atau unduh dari dashboard: /api/nrs/ca setelah login)',
-        'Jika IP HP berubah (DHCP), jalankan skrip ini lagi dengan --ip <IP baru>, atau beri IP statis.'
+        '\nCA sudah dipercaya oleh APK NRS proyek ini melalui res/raw/nrs_ca.pem.',
+        'Tidak perlu memasang CA lewat Android Settings dan tidak perlu Tailscale CLI.',
+        'Jika IP Tailscale berubah, jalankan ulang dengan --ip <IP-TAILSCALE> lalu restart server.'
     ]);
 } catch (e) {
     console.error('Gagal:', String((e && e.stderr) || (e && e.message) || e).trim());
