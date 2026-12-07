@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="monitor.css">
     <link rel="stylesheet" href="media.css">
+    <link rel="stylesheet" href="remote.css">
     <script src="i18n.js"></script>
     <style>
         body {
@@ -142,6 +143,11 @@
                     <button onclick="switchTab('firmware')" id="nav-firmware" class="sidebar-item w-full flex items-center gap-4 px-4 py-3 rounded-xl text-sm font-medium hover:bg-white/10 transition-all">
                         <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
                         <span data-i18n="nav.fw">Update Firmware</span>
+                    </button>
+                    <button onclick="switchTab('remote')" id="nav-remote" class="sidebar-item w-full flex items-center gap-4 px-4 py-3 rounded-xl text-sm font-medium hover:bg-white/10 transition-all">
+                        <i class="fa-solid fa-display text-lg"></i>
+                        <span data-i18n="nav.remote">Remote Screen</span>
+                        <span id="nrs-dot"></span>
                     </button>
                     <button onclick="switchTab('settings')" id="nav-settings" class="sidebar-item w-full flex items-center gap-4 px-4 py-3 rounded-xl text-sm font-medium hover:bg-white/10 transition-all">
                         <i class="fa-solid fa-gear text-lg"></i>
@@ -538,6 +544,109 @@
             </section>
 
             <!-- TAB: PENGATURAN -->
+            <!-- TAB: REMOTE SCREEN (NRS Agent di HP server) -->
+            <section id="view-remote" class="hidden p-4 sm:p-6">
+                <div class="rs">
+                    <div class="rs-head">
+                        <div class="rs-title">
+                            <div class="rs-ico"><i class="fa-solid fa-display"></i></div>
+                            <div><h2 data-i18n="nrs.title">Remote Screen</h2><p data-i18n="nrs.sub">Lihat dan kontrol layar HP server dari jarak jauh</p></div>
+                        </div>
+                        <div class="rs-actions">
+                            <span id="rs-pill" class="rs-pill off"><i></i><span id="rs-pill-t"></span></span>
+                            <button id="rs-power" class="rs-power" onclick="nrsToggle()"><i class="fa-solid fa-power-off"></i><span id="rs-power-t"></span></button>
+                        </div>
+                    </div>
+
+                    <div class="rs-card rs-strip">
+                        <div class="rs-kv"><i class="fa-solid fa-mobile-screen"></i><div><small data-i18n="nrs.device">Perangkat</small><b id="rs-i-dev">-</b></div></div>
+                        <div class="rs-kv"><i class="fa-solid fa-wifi"></i><div><small data-i18n="nrs.conn">Koneksi</small><b id="rs-i-conn">-</b></div></div>
+                        <div class="rs-kv"><i class="fa-solid fa-desktop"></i><div><small data-i18n="nrs.res">Resolusi</small><b id="rs-i-res">-</b></div></div>
+                        <div class="rs-kv"><i class="fa-solid fa-gauge-high"></i><div><small data-i18n="nrs.fps">FPS</small><b id="rs-i-fps">-</b></div></div>
+                        <div class="rs-kv"><i class="fa-solid fa-arrow-down-up-across-line"></i><div><small data-i18n="nrs.bitrate">Bitrate</small><b id="rs-i-br">-</b></div></div>
+                        <div class="rs-qsel"><span data-i18n="nrs.quality">Kualitas Gambar</span>
+                            <select id="rs-q1" class="rs-sel" onchange="nrsSettingChanged('strip')">
+                                <option value="auto" data-i18n="nrs.q.auto">Adaptif (Auto)</option>
+                                <option value="eco" data-i18n="nrs.q.eco">Hemat (720p30)</option>
+                                <option value="normal" data-i18n="nrs.q.normal">Seimbang (1080p30)</option>
+                                <option value="max" data-i18n="nrs.q.max">Tinggi (1080p60)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="rs-main">
+                        <div>
+                            <div id="rs-stage" class="rs-stage" tabindex="0">
+                                <video id="rs-video" autoplay playsinline muted></video>
+                                <div id="rs-overlay" class="rs-overlay">
+                                    <div id="rs-ovspin" class="rs-spin" style="display:none"></div>
+                                    <div id="rs-msg" class="rs-msg"></div>
+                                    <div id="rs-why" class="rs-why"></div>
+                                    <div class="rs-ovb">
+                                        <select id="rs-mode" class="rs-sel" style="min-width:0;display:none">
+                                            <option value="control" data-i18n="nrs.modeControl">Kontrol</option>
+                                            <option value="view" data-i18n="nrs.modeView">Lihat saja</option>
+                                        </select>
+                                        <button id="rs-start" class="rs-btn" style="display:none"><i class="fa-solid fa-play"></i><span></span></button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="rs-nav" class="rs-nav">
+                                <button class="rs-btn ghost" onclick="nrsKey('back')"><i class="fa-solid fa-chevron-left"></i></button>
+                                <button class="rs-btn ghost" onclick="nrsKey('home')"><i class="fa-regular fa-circle"></i></button>
+                                <button class="rs-btn ghost" onclick="nrsKey('recents')"><i class="fa-regular fa-square"></i></button>
+                                <button class="rs-btn ghost" onclick="nrsKey('notifications')"><i class="fa-regular fa-bell"></i></button>
+                                <button class="rs-btn ghost" onclick="nrsKey('wakeup')"><i class="fa-solid fa-sun"></i></button>
+                            </div>
+                            <div class="rs-hintbar">
+                                <i class="fa-solid fa-circle-info"></i><span id="rs-hint"></span>
+                                <button id="rs-fsbtn" class="rs-btn ghost sm" onclick="nrsFullscreen()"><i class="fa-solid fa-expand"></i> <span data-i18n="nrs.fullscreen">Fullscreen</span></button>
+                            </div>
+                        </div>
+
+                        <div class="rs-right">
+                            <div class="rs-card">
+                                <h3><i class="fa-solid fa-gear"></i><span data-i18n="nrs.dispSet">Pengaturan Tampilan</span></h3>
+                                <div class="rs-field"><label data-i18n="nrs.quality">Kualitas Gambar</label>
+                                    <select id="rs-q2" class="rs-sel" onchange="nrsSettingChanged('panel')">
+                                        <option value="auto" data-i18n="nrs.q.auto">Adaptif (Auto)</option>
+                                        <option value="eco" data-i18n="nrs.q.eco">Hemat (720p30)</option>
+                                        <option value="normal" data-i18n="nrs.q.normal">Seimbang (1080p30)</option>
+                                        <option value="max" data-i18n="nrs.q.max">Tinggi (1080p60)</option>
+                                    </select></div>
+                                <div class="rs-field"><label data-i18n="nrs.maxFps">FPS Maksimum</label>
+                                    <select id="rs-fps" class="rs-sel" onchange="nrsSettingChanged('panel')"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></div>
+                                <div class="rs-field"><label data-i18n="nrs.maxRes">Resolusi Maksimum</label>
+                                    <select id="rs-resn" class="rs-sel" onchange="nrsSettingChanged('panel')"><option value="720">720p</option><option value="1080">1080p</option></select></div>
+                                <label class="rs-chk"><input type="checkbox" id="rs-opt" checked onchange="nrsSettingChanged('panel')"> <span data-i18n="nrs.optimize">Optimasi Performa</span></label>
+                                <div class="rs-note"><span data-i18n="nrs.optHint">Kualitas akan menyesuaikan dengan kondisi perangkat dan jaringan.</span><br><span data-i18n="nrs.nextSession">Pengaturan kualitas dikirim ke Agent dan dipakai mulai sesi berikutnya.</span></div>
+                            </div>
+                            <div class="rs-card rs-det">
+                                <h3><i class="fa-solid fa-signal"></i><span data-i18n="nrs.detail">Status Detail</span></h3>
+                                <div><span data-i18n="nrs.net">Jaringan</span><b id="rs-d-net">-</b></div>
+                                <div><span data-i18n="nrs.cpu">CPU Server</span><b id="rs-d-cpu">-</b></div>
+                                <div><span data-i18n="nrs.ram">RAM Tersedia</span><b id="rs-d-ram">-</b></div>
+                                <div><span data-i18n="nrs.temp">Suhu Perangkat</span><b id="rs-d-temp">-</b></div>
+                            </div>
+                            <button id="rs-stopbtn" class="rs-btn red rs-stop" onclick="nrsStop()" disabled><i class="fa-solid fa-stop"></i> <span data-i18n="nrs.stop">Hentikan Remote</span></button>
+                        </div>
+                    </div>
+
+                    <div class="rs-card rs-sec">
+                        <h3><i class="fa-solid fa-mobile-screen-button"></i><span data-i18n="nrs.devices">Perangkat NRS Agent</span></h3>
+                        <div id="rs-tls" style="font-size:14px;margin-bottom:10px"></div>
+                        <div id="rs-devlist"></div>
+                        <div style="margin-top:12px"><button class="rs-btn" onclick="nrsPair()"><i class="fa-solid fa-link"></i> <span data-i18n="nrs.pairNew">Buat kode pairing</span></button></div>
+                        <div id="rs-pairbox"></div>
+                    </div>
+
+                    <details class="rs-card rs-sec" ontoggle="if(this.open)nrsAudit()">
+                        <summary style="cursor:pointer;font-weight:800" data-i18n="nrs.audit">Log Audit Remote</summary>
+                        <div id="rs-auditlist" class="rs-audit" style="margin-top:10px"></div>
+                    </details>
+                </div>
+            </section>
+
             <section id="view-settings" class="hidden p-4 sm:p-6">
                 <div class="mon" style="max-width:640px">
                     <div class="card">
@@ -818,6 +927,7 @@
         async function handleLogout() {
             loggedIn = false;
             if (window.termReset) termReset();
+            if (window.nrsReset) nrsReset();
             if (ws) ws.close();
             try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { }
             showView('view-login');
@@ -826,7 +936,7 @@
         function toggleSidebar() { document.getElementById('sidebar').classList.toggle('-translate-x-full'); }
 
         function switchTab(tab) {
-            ['dashboard', 'monitor', 'door', 'storage', 'system', 'firmware', 'settings'].forEach(tb => {
+            ['dashboard', 'monitor', 'door', 'storage', 'system', 'firmware', 'remote', 'settings'].forEach(tb => {
                 document.getElementById('view-' + tb).classList.toggle('hidden', tb !== tab);
                 document.getElementById('nav-' + tb).classList.toggle('active', tb === tab);
             });
@@ -834,6 +944,7 @@
             if (tab === 'storage') { loadFileList(); if (window.loadStorageStatus) loadStorageStatus(); }
             if (tab === 'system' && window.loadSystem) loadSystem();
             if (window.fwOpen && window.fwClose) { tab === 'firmware' ? fwOpen() : fwClose(); }
+            if (window.nrsOpen && window.nrsClose) { tab === 'remote' ? nrsOpen() : nrsClose(); }
             if (tab === 'settings' && window.loadTerminal) loadTerminal();
             if (tab === 'settings' && window.loadSsh) loadSsh();
             if (tab === 'settings' && window.loadSettings) loadSettings();
@@ -861,6 +972,10 @@
                     if (window.fwEvent) fwEvent(data.data);
                 } else if (data.type === 'UPDATE') {
                     if (window.updateFromServer) updateFromServer(data.data);
+                } else if (data.type === 'NRS') {
+                    if (window.nrsFromServer) nrsFromServer(data.data);
+                } else if (typeof data.type === 'string' && data.type.indexOf('nrs.') === 0) {
+                    if (window.nrsMessage) nrsMessage(data);
                 }
             };
             ws.onclose = () => { if (loggedIn) setTimeout(connectWebSocket, 2000); };
@@ -1448,6 +1563,7 @@
     <script src="terminal.js"></script>
     <script src="ssh.js"></script>
     <script src="settings.js"></script>
+    <script src="remote.js"></script>
     <script src="update.js"></script>
 </body>
 </html>
