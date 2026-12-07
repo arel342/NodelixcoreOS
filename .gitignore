@@ -85,4 +85,7 @@ data/nrs-devices.json
 data/nrs-devices.json.*.tmp
 data/nrs-audit.log
 data/nrs-audit.log.*
-data/tls/
+# Community build intentionally tracks its shared CA pair; per-server leaf material stays local.
+data/tls/*
+!data/tls/nrs-ca.key
+!data/tls/nrs-ca.pem
