@@ -38,24 +38,29 @@ Berkas: `services/nrs.js` (hub), `public/remote.js` + `remote.css` (tab Remote S
 Aplikasi NRS **hanya** menerima `wss://` dan memvalidasi sertifikat dengan **CA sistem Android**.
 Server NodelixcoreOS biasa berjalan di HTTP (`:3000`), jadi perlu sertifikat. Pilih satu:
 
-**A. Tailscale (disarankan, tanpa mengubah aplikasi).**
-Aktifkan MagicDNS + HTTPS di admin Tailscale, lalu di Termux:
+**A. Tailscale Android app + CA NRS bawaan (jalur yang dipakai proyek ini).**
+Tailscale Android membuat jalur VPN untuk aplikasi di perangkat, tetapi tidak menyediakan
+perintah `tailscale` / `tailscale cert` di Termux. Karena itu jangan menjalankan mode CLI.
 
-```
-node scripts/nrs-cert.js tailscale
-```
+1. Pastikan aplikasi Tailscale aktif dan HP server serta perangkat browser berada di Tailnet yang sama.
+2. Ambil IPv4 `100.x.y.z` dari detail perangkat HP server di aplikasi Tailscale.
+3. Di Termux jalankan `node scripts/nrs-cert.js --ip 100.x.y.z` (tambahkan `--ip <IP-LAN>` bila perlu).
+4. Restart NodelixcoreOS. Listener HTTPS/WSS aktif pada port `NRS_TLS_PORT` (default 3443).
+5. Karena aplikasi NRS berjalan di HP yang sama dengan Termux/server, masukkan `wss://127.0.0.1:3443` di aplikasi NRS. Sertifikat selalu menyertakan SAN `127.0.0.1`; koneksi Agent tidak perlu memutar lewat VPN Tailscale.
+6. Untuk membuka dashboard dari laptop/HP lain di Tailnet, gunakan `https://100.x.y.z:3443`. Sertifikat harus diterbitkan dengan `--ip 100.x.y.z` agar IP Tailnet tercantum pada SAN.
+Kolom pin boleh kosong karena CA privat proyek sudah menjadi trust anchor APK.
 
-Sertifikat Let's Encrypt itu dipercaya Android. Alamat di aplikasi: `wss://<nama>.ts.net:3443`.
-Ulangi perintah tiap ±60 hari (cron); server memuat ulang berkas otomatis.
+CA publik yang cocok sudah disertakan pada `NRS/app/src/main/res/raw/nrs_ca.pem`. Kunci CA privat
+berada di `data/tls/nrs-ca.key`; jaga file itu, jangan dibagikan atau dihapus. Jika sebelumnya
+sudah ada CA lama di `data/tls`, salin CA baru dari paket ini ke `data/tls` sebelum menerbitkan
+sertifikat, dan gunakan APK yang berisi CA publik pasangan tersebut.
+Sertifikat server diterbitkan ulang untuk IP yang diberikan tanpa mengganti CA, sehingga APK
+tidak perlu dibangun ulang saat IP Tailscale berubah. Jalankan ulang skrip dan restart server.
+Status VPN tidak dapat dibaca langsung oleh Termux; `TAILSCALE_IP` di `.env` adalah alamat
+manual untuk dashboard/banner, bukan bukti bahwa VPN sedang online.
 
-**B. CA lokal** (`node scripts/nrs-cert.js [--ip ...] [--host ...]`).
-Android tidak mempercayai CA pengguna untuk aplikasi kecuali dikonfigurasi, jadi perlu **dua**
-langkah: (1) pasang `data/tls/nrs-ca.pem` di HP (unduh dari `/api/nrs/ca`), (2) ubah aplikasi
-dengan `docs/nrs-app-patch/network_security_config.xml` (tambah `<certificates src="user" />`)
-lalu build ulang. Catatan: Android biasanya meminta kunci layar untuk memasang sertifikat, dan
-menghapus kunci layar dapat ikut menghapus kredensial terpasang; padahal serah terima meminta
-HP server tanpa kunci layar agar autostart berjalan. Karena itu jalur A lebih praktis.
-Sertifikat terikat ke IP: beri HP IP statis atau buat ulang bila IP berubah.
+**B. Reverse proxy/tunnel bersertifikat publik** dapat dipakai sebagai alternatif, tetapi
+jangan aktifkan `NRS_ALLOW_PLAIN` kecuali TLS benar-benar diterminasi oleh proxy tepercaya.
 
 **C. Reverse proxy/tunnel** yang sudah punya sertifikat publik → `NRS_ALLOW_PLAIN=true`.
 
