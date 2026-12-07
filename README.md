@@ -1066,12 +1066,12 @@ NodelixcoreOS mendukung akses jarak jauh melalui **Tailscale**. Dengan Tailscale
 
 ### Persiapan di Android/Termux
 
-1. Instal dan login aplikasi Tailscale pada perangkat server.
+1. Instal dan login aplikasi Tailscale Android pada perangkat server.
 2. Pastikan perangkat server berstatus **Connected** di Tailnet.
-3. Pastikan perintah CLI `tailscale status` dan `tailscale ip -4` dapat dijalankan dari lingkungan Termux yang menjalankan Node.js.
-4. Jalankan NodelixcoreOS seperti biasa.
+3. Buka detail perangkat server di aplikasi Tailscale dan salin IPv4 `100.x.y.z`.
+4. Jalankan NodelixcoreOS seperti biasa. Termux tidak memerlukan `tailscale`, `tailscaled`, atau CLI tambahan.
 
-Jika CLI Tailscale tidak ditemukan oleh Termux, pastikan lokasi binary Tailscale tersedia pada `PATH` proses Node.js. Modul `tailscale.js` mencari binary bernama `tailscale` pada setiap direktori di `PATH`, lalu menggunakan CLI untuk membaca status dan IP.
+Aplikasi Tailscale Android menyediakan VPN untuk trafik perangkat, bukan CLI yang bisa dipanggil proses Termux. Pastikan Termux tidak dikecualikan dari VPN melalui pengaturan app-based routing Tailscale. Server mendukung IP manual melalui `.env`; CLI hanya menjadi fallback untuk instalasi yang memang memilikinya.
 
 ### Konfigurasi NodelixcoreOS
 
@@ -1079,7 +1079,7 @@ Tambahkan atau sesuaikan variabel berikut pada file `.env`:
 
 ```env
 TAILSCALE_ENABLE=true
-TAILSCALE_IP=
+TAILSCALE_IP=100.x.y.z  # ganti dengan IPv4 yang terlihat di aplikasi Tailscale Android
 TAILSCALE_PORT=3000
 # Opsional, jika ingin menetapkan URL secara eksplisit:
 # TAILSCALE_ORIGIN=http://100.x.y.z:3000
@@ -1090,11 +1090,11 @@ Keterangan:
 | Variabel | Fungsi |
 | --- | --- |
 | `TAILSCALE_ENABLE` | Mengaktifkan pembacaan status Tailscale oleh server |
-| `TAILSCALE_IP` | IP Tailscale server; kosongkan untuk membaca status CLI secara otomatis |
+| `TAILSCALE_IP` | IPv4 Tailscale yang disalin dari aplikasi Android; bila diisi, tidak perlu CLI |
 | `TAILSCALE_PORT` | Port NodelixcoreOS yang digunakan melalui Tailnet |
 | `TAILSCALE_ORIGIN` | Origin server eksplisit; opsional |
 
-Setelah mengubah konfigurasi, restart NodelixcoreOS. Endpoint informasi status tersedia di `/api/tailscale/status`. Endpoint ini hanya menampilkan status koneksi dan alamat konfigurasi; endpoint tersebut bukan mekanisme autentikasi.
+Setelah mengubah konfigurasi, restart NodelixcoreOS. Endpoint informasi status tersedia di `/api/tailscale/status`. Endpoint ini hanya menampilkan alamat konfigurasi; pada mode aplikasi Android status VPN aktual tidak dapat dibaca oleh Termux sehingga `online` bernilai `null`. Ini bukan mekanisme autentikasi.
 
 ### Mengakses dashboard
 
@@ -1131,7 +1131,7 @@ Autentikasi mobile menggunakan ECDSA P-256 dan sesi Bearer. Jangan membagikan to
 - Biarkan endpoint dan API tetap dilindungi autentikasi NodelixcoreOS.
 - Hindari mengaktifkan terminal web kecuali benar-benar diperlukan.
 - Jangan mengunggah file `.env`, token Telegram, API key, data sesi, atau private key ke GitHub.
-- HTTP di dalam Tailnet tetap bukan HTTPS end-to-end aplikasi. Untuk kebutuhan TLS, gunakan konfigurasi HTTPS/reverse proxy yang benar dan sesuaikan origin aplikasi.
+- HTTP di dalam Tailnet tetap bukan HTTPS end-to-end aplikasi. Untuk NRS, gunakan TLS WSS pada port 3443 dengan CA privat proyek (lihat `docs/NRS.md`); jangan mengandalkan HTTP untuk Agent NRS.
 
 ## SSH dari laptop (Kali Linux) dan dari luar WiFi lewat Tailscale
 
