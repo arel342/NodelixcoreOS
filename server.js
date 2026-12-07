@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
 const multer = require('multer');
 const fs = require('fs');
@@ -146,6 +147,16 @@ async function notify(text, opts = {}) {
     } catch { return false; }
 }
 
+// ================= NRS (Nodelix Remote Screen) =================
+// Hub sisi server untuk Agent NRS di HP server: endpoint wss://host:port/nrs/agent,
+// pairing, sesi remote, relay signaling WebRTC. Lihat docs/NRS.md. Video tidak lewat Node.js.
+const nrs = require('./services/nrs')({
+    env, saveEnv, dataDir: path.join(__dirname, 'data'),
+    notify: text => notify(text),
+    onChange: v => broadcast({ type: 'NRS', data: v }),
+    log: m => console.log(m)
+});
+
 // ================= WEBSOCKET =================
 // Autentikasi dilakukan SEBELUM upgrade diterima, memakai auth.js:
 //   - dashboard : cookie `sid`
@@ -179,7 +190,9 @@ function closeSocketsFor(evt) {
 }
 auth.setRevokeHandler(closeSocketsFor);
 
-server.on('upgrade', (req, socket, head) => {
+function onUpgrade(req, socket, head) {
+    // Agent NRS punya autentikasi sendiri (kode pairing / Bearer token perangkat), bukan sesi dashboard.
+    if (nrs.isAgentPath(req)) return nrs.handleAgentUpgrade(req, socket, head);
     // Socket mentah setelah upgrade menjadi tanggung jawab kita: tanpa listener 'error',
     // klien yang memutus koneksi di tengah handshake (ECONNRESET/EPIPE) akan melempar
     // exception tak tertangani yang mematikan seluruh server.
@@ -228,7 +241,8 @@ server.on('upgrade', (req, socket, head) => {
         console.warn('[WebSocket] upgrade ditolak:', String(e && e.message).slice(0, 120));
         try { socket.destroy(); } catch { }
     }
-});
+}
+server.on('upgrade', onUpgrade);
 
 // Periksa ulang sesi tiap 30 detik: token kedaluwarsa / perangkat dicabut -> putus.
 const wsWatch = setInterval(() => {
@@ -242,6 +256,67 @@ const wsWatch = setInterval(() => {
     }
 }, 30000);
 if (wsWatch.unref) wsWatch.unref();
+
+// ================= TLS (NRS) =================
+// Agent NRS hanya mau tersambung lewat wss:// dengan sertifikat yang dipercaya Android.
+// Bila berkas sertifikat ada, server membuka listener HTTPS tambahan (default 3443) yang
+// memakai aplikasi + WebSocket yang sama dengan port HTTP. Tanpa berkas: tidak ada HTTPS
+// (perilaku lama). Sertifikat: scripts/nrs-cert.js (lokal) atau sertifikat Tailscale/Let's
+// Encrypt lewat NRS_TLS_CERT dan NRS_TLS_KEY. Dibaca ulang tiap 6 jam (perpanjangan otomatis).
+const NRS_TLS_PORT = boundedMs('NRS_TLS_PORT', 3443, 1, 65535);
+const tlsFile = which => which === 'cert'
+    ? env('NRS_TLS_CERT', path.join(__dirname, 'data', 'tls', 'nrs-cert.pem'))
+    : env('NRS_TLS_KEY', path.join(__dirname, 'data', 'tls', 'nrs-key.pem'));
+let tlsServer = null;
+
+function startTls() {
+    if (tlsServer) return;
+    let key, cert;
+    try { key = fs.readFileSync(tlsFile('key')); cert = fs.readFileSync(tlsFile('cert')); }
+    catch { nrs.setTls({ ready: false, port: NRS_TLS_PORT }); return; }       // tanpa sertifikat: HTTPS tidak aktif
+    if (NRS_TLS_PORT === PORT) {
+        console.error('[TLS] NRS_TLS_PORT sama dengan PORT; HTTPS NRS tidak dijalankan.');
+        nrs.setTls({ ready: false, port: NRS_TLS_PORT });
+        return;
+    }
+    try {
+        const srv = https.createServer({ key, cert, minVersion: 'TLSv1.2' }, app);
+        srv.requestTimeout = server.requestTimeout;
+        srv.headersTimeout = server.headersTimeout;
+        srv.keepAliveTimeout = server.keepAliveTimeout;
+        srv.on('upgrade', onUpgrade);
+        srv.on('tlsClientError', () => { });     // klien tanpa kepercayaan sertifikat: bukan kesalahan server
+        srv.on('error', e => {
+            console.error('[TLS] gagal menjalankan HTTPS:', String(e && e.message).replace(/[\r\n]+/g, ' ').slice(0, 160));
+            if (tlsServer === srv) tlsServer = null;
+            nrs.setTls({ ready: false, port: NRS_TLS_PORT });
+        });
+        srv.listen(NRS_TLS_PORT, '0.0.0.0', () => {
+            nrs.setTls({ ready: true, port: NRS_TLS_PORT, source: tlsFile('cert') });
+            console.log(`[TLS] HTTPS/WSS aktif di port ${NRS_TLS_PORT} (endpoint Agent NRS: /nrs/agent).`);
+        });
+        tlsServer = srv;
+    } catch (e) {
+        console.error('[TLS] sertifikat tidak bisa dipakai:', String(e && e.message).replace(/[\r\n]+/g, ' ').slice(0, 160));
+        nrs.setTls({ ready: false, port: NRS_TLS_PORT });
+    }
+}
+
+function stopTls() {
+    const srv = tlsServer;
+    tlsServer = null;
+    if (!srv) return;
+    try { srv.close(); } catch { }
+    try { if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections(); } catch { }
+    nrs.setTls({ ready: false, port: NRS_TLS_PORT });
+}
+
+const tlsReload = setInterval(() => {
+    if (!tlsServer) return;
+    try { tlsServer.setSecureContext({ key: fs.readFileSync(tlsFile('key')), cert: fs.readFileSync(tlsFile('cert')) }); }
+    catch (e) { console.error('[TLS] gagal memuat ulang sertifikat:', String(e && e.message).slice(0, 120)); }
+}, 6 * 3600 * 1000);
+if (tlsReload.unref) tlsReload.unref();
 
 // ================= MIDDLEWARE =================
 // ================= SETUP AWAL (wizard di browser) =================
@@ -505,11 +580,14 @@ function setWebEnabled(enabled) {
             server.off('error', onError);
             webRunning = true;
             console.log(`[Web] Server aktif kembali di port ${PORT}.`);
+            startTls();
             resolve(true);
         });
     });
     if (!server.listening) { webRunning = false; return Promise.resolve(false); }
     wss.clients.forEach(ws => ws.terminate());
+    stopTls();
+    nrs.disconnectAgents(1001, 'web_disabled');
     return new Promise((resolve, reject) => {
         server.close(e => {
             webRunning = false;
@@ -585,10 +663,14 @@ const mobileAuth = require('./auth/mobile-auth')({
     log: m => console.log(m)
 });
 
+// ================= NRS: REST (/api/nrs/*, wajib login lewat gerbang /api) =================
+nrs.registerRoutes(app);
+
 // ================= SETUP AWAL (halaman /setup.html) =================
 require('./services/setup')({ app, saveEnv, settings, esp32, door, telegram, ai, auth: authDeps, startDevices });
 
 wss.on('connection', ws => {
+    nrs.attachViewer(ws);     // pesan 'nrs.*' dari dashboard + status NRS awal
     broadcast({ type: 'DEVICE_COUNT', count: wss.clients.size });
     ws.send(JSON.stringify({ type: 'SENSOR', data: esp32.snapshot() }));
     ws.send(JSON.stringify({ type: 'DOOR', data: door.snapshot() }));
@@ -717,6 +799,7 @@ function flushState() {
     try { ai && ai.history && ai.history.save(); } catch { }
     try { auth.flush(); } catch { }              // sesi mobile (hash) ke disk
     try { mobileAuth.flush(); } catch { }        // daftar perangkat mobile ke disk
+    try { nrs.flush(); } catch { }               // perangkat NRS + pengaturan
 }
 
 // Hentikan SEMUA yang berjalan lalu simpan state (dipakai SIGINT/SIGTERM dan process.exit).
@@ -741,6 +824,8 @@ function shutdown() {
     flushState();
     try { auth.stop(); } catch { }                   // sesi mobile + sweeper
     try { mobileAuth.stop(); } catch { }             // daftar perangkat mobile
+    try { nrs.stop(); } catch { }                    // sesi remote + koneksi Agent NRS
+    try { clearInterval(tlsReload); stopTls(); } catch { }
     // Tutup dashboard/klien WebSocket dengan kode "going away" supaya aplikasi tahu
     // harus menyambung ulang, bukan menganggap frame-nya rusak.
     for (const ws of wss.clients) {
@@ -835,6 +920,7 @@ async function printBanner() {
     console.log(`Pintu RFID  : http://${env('DOOR_IP', '(belum diisi)')}:${env('DOOR_PORT', 80)}`);
     console.log(`AI Agent    : ${env('GEMINI_API_KEY') ? 'kunci Gemini terisi (model ' + env('GEMINI_MODEL', 'gemini-3.5-flash-lite') + ')' : 'GEMINI_API_KEY kosong - isi lewat setup awal atau tab Pengaturan'}`);
     console.log(tsBannerLine);
+    console.log(`NRS Remote  : ${nrs.enabled() ? 'aktif' : 'mati (hidupkan di tab Remote Screen)'} · ${tlsServer ? `wss://${list[0]}:${NRS_TLS_PORT}  (endpoint Agent: /nrs/agent)` : 'TLS belum aktif - jalankan: node scripts/nrs-cert.js lalu restart'}`);
     if (sshSrv.enabled()) {
         try {
             const si = await sshInfo();

@@ -51,6 +51,8 @@ Project ini menyediakan antarmuka web untuk mengelola penyimpanan dan berkomunik
 * Penyimpanan konfigurasi kalibrasi
 * Sistem migrasi storage dari penyimpanan lama ke storage eksternal
 * Penambahan DHT11
+* **Remote Screen (NRS)**: lihat dan kontrol layar HP server dari dashboard lewat Agent Android
+  `NRS` (pairing, WSS + TLS, WebRTC H.264, tap/geser/ketik, audit) — lihat [docs/NRS.md](docs/NRS.md)
 
 ### Flash disk
 
