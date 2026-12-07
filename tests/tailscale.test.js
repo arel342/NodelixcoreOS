@@ -43,6 +43,18 @@ test('tailscaleIp mengembalikan IPv4 kanonik via "tailscale ip -4"', async () =>
     assert.equal(ip, '100.64.0.1');
 });
 
+test('mode aplikasi Tailscale Android memakai IP manual tanpa memanggil CLI', async () => {
+    const env = { TAILSCALE_IP: '100.64.0.9' };
+    const status = await ts.tailscaleStatus(env);
+    assert.equal(status.ok, true);
+    assert.equal(status.tailscaleIp, '100.64.0.9');
+    assert.equal(status.online, null, 'status VPN tidak boleh dikarang dari proses Termux');
+    assert.equal(status.source, 'TAILSCALE_IP');
+    assert.equal(await ts.tailscaleIp(env), '100.64.0.9');
+    assert.equal(ts.validIpv4('100.64.0.9'), true);
+    assert.equal(ts.validIpv4('999.64.0.9'), false);
+});
+
 test('tailscaleOrigin memakai TAILSCALE_IP/PORT bila ditetapkan', () => {
     assert.equal(ts.tailscaleOrigin({ TAILSCALE_IP: '100.64.0.1', TAILSCALE_PORT: '3000' }), 'http://100.64.0.1:3000');
     assert.equal(ts.tailscaleOrigin({ TAILSCALE_ORIGIN: 'http://100.64.0.1:3000' }), 'http://100.64.0.1:3000');
