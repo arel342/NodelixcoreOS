@@ -444,3 +444,21 @@ tanpa login.
 | `POST /api/ssh/enabled` `{enabled:boolean}` | Hidupkan/matikan SSH. Mati = sesi terbuka diputus. 409 bila paket `ssh2` belum terpasang atau password dashboard belum dibuat |
 
 Login SSH memakai username dan password dashboard; tidak ada kredensial terpisah.
+
+---
+
+## NRS — Remote Screen (`/api/nrs/*`)
+
+Semua wajib login (cookie atau Bearer). Rincian, WebSocket `nrs.*`, dan konfigurasi TLS: [`docs/NRS.md`](NRS.md).
+
+| Metode & path | Fungsi |
+|---|---|
+| `GET /api/nrs/status` | Status: enabled, TLS, perangkat, sesi, pengaturan, kode pairing aktif |
+| `POST /api/nrs/enabled` `{enabled}` | Hidup/mati Remote Screen |
+| `POST /api/nrs/settings` `{quality,fps,res,optimize}` | Kualitas (`auto\|eco\|normal\|max`, fps 30/60, res 720/1080) |
+| `POST /api/nrs/pairing` · `DELETE /api/nrs/pairing` | Buat / batalkan kode pairing (8 digit, 10 menit) |
+| `POST /api/nrs/devices/:id/revoke` · `DELETE /api/nrs/devices/:id` | Cabut / hapus perangkat |
+| `GET /api/nrs/audit?limit=` | Log audit sisi server |
+| `GET /api/nrs/ca` | Sertifikat CA lokal (jika dibuat) |
+
+Endpoint Agent (bukan REST): `wss://host:3443/nrs/agent` (autentikasi sendiri, bukan sesi dashboard).

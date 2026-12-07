@@ -121,3 +121,10 @@ Jalankan:
 ```bash
 npm test
 ```
+
+---
+
+## NRS (Remote Screen)
+
+Pesan dashboard `nrs.*` dan siaran `{type:"NRS"}` memakai WebSocket dashboard yang sama (cookie/Bearer).
+Agent Android memakai endpoint terpisah `wss://host:3443/nrs/agent` dengan token perangkat. Lihat [`NRS.md`](NRS.md).
