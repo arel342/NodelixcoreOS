@@ -6,7 +6,7 @@ const rs = {
     v: null,               // status terakhir dari server (/api/nrs/status atau WS {type:'NRS'})
     sess: 'idle',          // idle | requesting | pending | accepted | live
     role: 'ADMIN', size: null, perf: null, st: null,
-    pc: null, queue: [], offerSent: false, last: null,
+    pc: null, queue: [], remoteIceQueue: [], offerSent: false, last: null,
     endReason: null, note: null, startedHere: false,
     pair: null, timer: null, saveT: null,
     down: null, textBuf: '', textT: null, wheelAt: 0, ready: false
@@ -62,10 +62,32 @@ function nrsMessage(m) {
             nrsPeer(m.iceServers);
             break;
         case 'nrs.answer':
-            if (rs.pc && m.sdp) rs.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => { rs.note = 'nrs.stFailed'; nrsRender(); });
+            if (rs.pc && m.sdp) {
+                const pc = rs.pc;
+                pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).then(async () => {
+                    // Trickle ICE can arrive before setRemoteDescription resolves. Flush in order.
+                    if (rs.pc !== pc) return;
+                    const pending = rs.remoteIceQueue.splice(0);
+                    for (const candidate of pending) {
+                        try { await pc.addIceCandidate(candidate); }
+                        catch (e) { console.warn('NRS: queued ICE candidate rejected', e); }
+                    }
+                }).catch(e => {
+                    console.warn('NRS: remote SDP answer rejected', e);
+                    rs.note = 'nrs.stFailed'; nrsRender();
+                });
+            }
             break;
         case 'nrs.ice':
-            if (rs.pc && rs.pc.remoteDescription && m.candidate) rs.pc.addIceCandidate({ candidate: m.candidate, sdpMid: m.sdpMid, sdpMLineIndex: m.sdpMLineIndex }).catch(() => { });
+            if (rs.pc && m.candidate) {
+                const candidate = { candidate: m.candidate, sdpMid: m.sdpMid, sdpMLineIndex: m.sdpMLineIndex };
+                if (!rs.pc.remoteDescription) {
+                    // Keep early remote candidates; dropping them can leave ICE with no pair.
+                    if (rs.remoteIceQueue.length < 128) rs.remoteIceQueue.push(candidate);
+                } else {
+                    rs.pc.addIceCandidate(candidate).catch(e => console.warn('NRS: ICE candidate rejected', e));
+                }
+            }
             break;
         case 'nrs.perf': rs.perf = m; break;
         case 'nrs.ended': {
@@ -98,7 +120,7 @@ function h264Codecs() {
 async function nrsPeer(ice) {
     nrsClosePc();
     const pc = new RTCPeerConnection({ iceServers: Array.isArray(ice) ? ice : [] });
-    rs.pc = pc; rs.queue = []; rs.offerSent = false;
+    rs.pc = pc; rs.queue = []; rs.remoteIceQueue = []; rs.offerSent = false;
     const tr = pc.addTransceiver('video', { direction: 'recvonly' });
     const codecs = h264Codecs();
     if (!codecs.length) { rs.note = 'nrs.err.noH264Browser'; nrsStop(); return; }
@@ -133,6 +155,7 @@ async function nrsPeer(ice) {
 
 function nrsClosePc() {
     if (rs.pc) { try { rs.pc.close(); } catch (e) { } rs.pc = null; }
+    rs.remoteIceQueue = [];
     const v = $r('rs-video');
     if (v) { try { v.srcObject = null; } catch (e) { } }
     rs.st = null; rs.last = null;
