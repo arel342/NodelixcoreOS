@@ -346,9 +346,9 @@ app.post('/api/settings/lang', (req, res) => {
 app.get('/api/tailscale/status', async (req, res) => {
     try {
         const enabled = String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() === 'true';
-        const status = enabled ? await tsModule.tailscaleStatus() : { ok: false, code: 'disabled' };
+        const status = enabled ? await tsModule.tailscaleStatus(process.env) : { ok: false, code: 'disabled' };
         const origin = tsModule.tailscaleOrigin(process.env);
-        const detectedIp = enabled ? (await tsModule.tailscaleIp()) || (status && status.tailscaleIp) || '' : '';
+        const detectedIp = enabled ? (await tsModule.tailscaleIp(process.env)) || (status && status.tailscaleIp) || '' : '';
         res.json({
             enabled,
             status,
@@ -535,7 +535,7 @@ const sshModule = require('./system/ssh');
 const sshSrv = sshModule({ env, executor, same, createLimiter, dataDir: path.join(__dirname, 'data'), getWebPort: () => PORT, log: m => console.log(m) });
 async function tailscaleHostInfo() {
     if (String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() !== 'true') return {};
-    const [st, ip] = await Promise.all([tsModule.tailscaleStatus(), tsModule.tailscaleIp()]);
+    const [st, ip] = await Promise.all([tsModule.tailscaleStatus(process.env), tsModule.tailscaleIp(process.env)]);
     return { ip: ip || (st && st.tailscaleIp) || env('TAILSCALE_IP', ''), dnsName: st && st.dnsName };
 }
 async function sshInfo() {
@@ -893,12 +893,12 @@ async function printBanner() {
     const port = env('PORT', 3000);
     let tsBannerLine = 'Tailscale   : nonaktif (set TAILSCALE_ENABLE=true di .env)';
     if (String(env('TAILSCALE_ENABLE', 'false')).toLowerCase() === 'true') {
-        const ts = await tsModule.tailscaleStatus();
-        const tsIp = await tsModule.tailscaleIp();   // `tailscale ip -4` — IPv4 kanonik yang dapat dijangkau klien
+        const ts = await tsModule.tailscaleStatus(process.env);
+        const tsIp = await tsModule.tailscaleIp(process.env);   // manual dari aplikasi Tailscale, atau CLI bila tersedia
         const tsOrigin = tsModule.tailscaleOrigin(process.env);
         const tsShowIp = tsIp || ts.tailscaleIp;
         if (ts.ok && tsShowIp) {
-            tsBannerLine = `Tailscale   : http://${tsShowIp}:${port} (online: ${ts.online ? 'ya' : 'tidak'})`;
+            tsBannerLine = `Tailscale   : http://${tsShowIp}:${port} (${ts.online === null ? 'IP diatur manual; status VPN tidak dapat dibaca dari Termux' : 'online: ' + (ts.online ? 'ya' : 'tidak')})`;
         } else if (tsOrigin) {
             tsBannerLine = `Tailscale   : ${tsOrigin} (konfigurasi manual)`;
         } else {
@@ -920,7 +920,7 @@ async function printBanner() {
     console.log(`Pintu RFID  : http://${env('DOOR_IP', '(belum diisi)')}:${env('DOOR_PORT', 80)}`);
     console.log(`AI Agent    : ${env('GEMINI_API_KEY') ? 'kunci Gemini terisi (model ' + env('GEMINI_MODEL', 'gemini-3.5-flash-lite') + ')' : 'GEMINI_API_KEY kosong - isi lewat setup awal atau tab Pengaturan'}`);
     console.log(tsBannerLine);
-    console.log(`NRS Remote  : ${nrs.enabled() ? 'aktif' : 'mati (hidupkan di tab Remote Screen)'} · ${tlsServer ? `wss://${list[0]}:${NRS_TLS_PORT}  (endpoint Agent: /nrs/agent)` : 'TLS belum aktif - jalankan: node scripts/nrs-cert.js lalu restart'}`);
+    console.log(`NRS Remote  : ${nrs.enabled() ? 'aktif' : 'mati (hidupkan di tab Remote Screen)'} · ${tlsServer ? `Agent lokal: wss://127.0.0.1:${NRS_TLS_PORT}/nrs/agent · Dashboard TLS: https://${env('TAILSCALE_IP', list[0])}:${NRS_TLS_PORT}` : 'TLS belum aktif - jalankan: node scripts/nrs-cert.js lalu restart'}`);
     if (sshSrv.enabled()) {
         try {
             const si = await sshInfo();
