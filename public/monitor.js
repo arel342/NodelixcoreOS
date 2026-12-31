@@ -60,11 +60,12 @@ function renderMonitor(s) {
         const el = $m('m-c' + k), p = b ? b.socs[k] : 0;
         el.style.setProperty('--lvl', p + '%');
         el.style.setProperty('--clr', p < 15 ? '#ef4444' : p < 35 ? '#f5a524' : '#34d399');
-        el.querySelector('span').textContent = fx(b && b.cells[k]);
+        el.querySelector('span').textContent = fx(b && b.cells[k], b && b.mode === 'cells' ? 3 : 2);
+        $m('m-d' + k).textContent = b && b.mode === 'cells' ? `+${fx(b.diff[k], 3)} V` : '';
     }
     $m('m-note').textContent = !b ? '' : b.mode === 'pack'
         ? t('mon.notePack')
-        : t('mon.noteDelta', { v: fx(b.delta, 3) });
+        : t('mon.noteDelta', { v: fx(b.delta, 3) }) + ' · ' + t('mon.avgInfo', { n: b.samples, m: b.samplesMax });
 
     // Arus AC
     const i = cur ? cur.a : 0, warn = s.limits.iWarn, gmax = warn * 1.25;
@@ -117,14 +118,29 @@ function renderMonitor(s) {
         : `<li class="none">${escapeHtml(t('mon.allNormal'))}</li>`;
 
     // Kalibrasi: baris input dibuat sekali supaya tidak terhapus saat data masuk
-    const taps = b ? Object.keys(b.raw) : [], key = taps.join() + getLang();
+    // Tiga tap terpasang -> baris Sel 1/2/3. Hanya pack -> baris pack saja.
+    const perCell = !!b && b.mode === 'cells';
+    const ids = perCell ? ['1', '2', '3'] : (b ? Object.keys(b.raw) : []);
+    const key = (perCell ? 'cell' : 'tap') + ids.join() + getLang();
     if (key !== mon.calKey) {
         mon.calKey = key;
-        $m('m-calrows').innerHTML = taps.map(id => `<div class="calrow" data-id="${id}"><span>${escapeHtml(t('mon.tapRead', { name: TAP_NAME[id] }))} <b class="num" data-v>--</b> V</span><input type="number" step="0.01" placeholder="${escapeHtml(t('mon.tapPh'))}"><button class="btn" onclick="calTap('${id}')">${escapeHtml(t('mon.calBtn'))}</button></div>`).join('');
+        $m('m-calrows').innerHTML = ids.map(id => {
+            const label = perCell ? t('mon.cellRead', { n: id }) : t('mon.tapRead', { name: TAP_NAME[id] });
+            const ph = perCell ? t('mon.cellPh') : t('mon.tapPh');
+            return `<div class="calrow" data-id="${id}"><span>${escapeHtml(label)} <b class="num" data-v>--</b> V<br><small class="mut" data-info></small></span><input type="number" step="0.001" inputmode="decimal" placeholder="${escapeHtml(ph)}"><button class="btn" onclick="${perCell ? `calCell('${id}')` : `calTap('${id}')`}">${escapeHtml(t('mon.calBtn'))}</button></div>`;
+        }).join('');
     }
-    taps.forEach(id => {
-        const c = s.cal.taps[id], v = document.querySelector(`#m-calrows [data-id="${id}"] [data-v]`);
-        if (v) v.textContent = fx(b.raw[id] * c.gain + c.offset);
+    ids.forEach((id, k) => {
+        const row = document.querySelector(`#m-calrows [data-id="${id}"]`);
+        if (!row) return;
+        if (perCell) {
+            const c = b.correction[k];
+            row.querySelector('[data-v]').textContent = fx(b.cells[k], 3);
+            row.querySelector('[data-info]').textContent = t('mon.cellInfo', { d: fx(b.diff[k], 3), c: (c >= 0 ? '+' : '') + fx(c, 3) });
+        } else {
+            const c = s.cal.taps[id];
+            row.querySelector('[data-v]').textContent = fx(b.raw[id] * c.gain + c.offset, 3);
+        }
     });
     $m('m-izero').textContent = s.zeroing ? t('mon.measuring') : t('mon.izeroBtn');
     $m('m-cali').textContent = t('mon.noiseScale', { f: fx(s.cal.i.floor, 3), g: fx(s.cal.i.gain, 3) });
@@ -154,6 +170,11 @@ async function relayAllOff() {
         const j = await post('/api/esp32/relay', { id: 'all', state: false }, true);
         if (j && j.relays && mon.snap) renderMonitor({ ...mon.snap, relays: j.relays, aux: j.aux !== undefined ? j.aux : mon.snap.aux });
     }
+}
+function calValue(id) { return document.querySelector(`#m-calrows [data-id="${id}"] input`).value; }
+async function calCell(id) {
+    const j = await post('/api/esp32/calibrate', { type: 'cell', id: Number(id), actual: calValue(id) });
+    if (j.success) document.querySelector(`#m-calrows [data-id="${id}"] input`).value = '';
 }
 function calTap(id) { post('/api/esp32/calibrate', { type: 'tap', id, actual: document.querySelector(`#m-calrows [data-id="${id}"] input`).value }); }
 function calI(type) { post('/api/esp32/calibrate', { type, actual: $m('m-igain').value }); }

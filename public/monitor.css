@@ -25,8 +25,9 @@
 .c small{display:block;margin-top:8px;color:#8ea0c0}
 .cell{position:relative;height:176px;border:2px solid #2c4676;border-radius:16px;overflow:hidden;background:#0d2040}
 .cell i{position:absolute;left:0;right:0;bottom:0;height:var(--lvl,0%);background:var(--clr,var(--ok));opacity:.85;transition:height .6s,background .6s}
-.cell span{position:absolute;left:0;right:0;top:12px;font-size:32px;color:#fff;text-shadow:0 1px 6px #000a}
-.cells em{width:10px;height:4px;background:#2c4676;flex:none;margin-bottom:26px}
+.cell span{position:absolute;left:0;right:0;top:12px;font-size:26px;color:#fff;text-shadow:0 1px 6px #000a}
+.cells em{width:10px;height:4px;background:#2c4676;flex:none;margin-bottom:44px}
+.cells .cdv{display:block;min-height:18px;color:#f5a524}
 .note{font-size:12px;margin:14px 0 0}
 
 .grid{display:grid;gap:14px}
