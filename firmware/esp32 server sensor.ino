@@ -41,7 +41,7 @@ bool   dhtDecode(const uint16_t* lo, const uint16_t* hi, float& t, float& h);
 // =====================================================
 
 // ===================== KONFIGURASI =====================
-#define FW_VER       "1.5.0"
+#define FW_VER       "1.5.1"
 #define AP_PREFIX    "Nodelix-ESP32"
 #define PIN_BTN      0            // tombol BOOT: tahan 3 detik -> mode setup
 
@@ -138,7 +138,7 @@ bool isIp(const String& s) {
 // --- Baterai
 struct Tap { const char* id; uint8_t pin; bool en; float ratio; float mv; float v; };
 Tap taps[] = {
-  {"s1", 35, true,  (4700.0f  + 10000.0f) / 10000.0f, 0, 0},
+  {"s1", 35, true,  (22000.0f + 10000.0f) / 10000.0f, 0, 0},
   {"s2", 36, true,  (22000.0f + 10000.0f) / 10000.0f, 0, 0},
   {"s3", 39, true,  (33000.0f + 10000.0f) / 10000.0f, 0, 0},
 };
