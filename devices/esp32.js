@@ -78,6 +78,43 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
         };
     }
 
+    // ---------- Peredam noise: rata-rata beberapa pembacaan terakhir ----------
+    // Satu "frame" = tegangan semua tap dari satu pembacaan, supaya selisih antar tap
+    // (= tegangan sel) selalu dirata-rata dari waktu yang sama.
+    let frames = [], pending = null;
+    const avgSamples = () => Math.round(Math.min(60, Math.max(1, N('CELL_AVG_SAMPLES', 10))));
+    const resetSmooth = () => { frames = []; pending = null; };
+
+    // Rata-rata satu tap; bila sampel >= 5, nilai tertinggi & terendah dibuang.
+    function meanTap(id) {
+        const a = frames.map(f => f[id]).sort((x, y) => x - y);
+        const cut = a.length >= 5 ? a.slice(1, -1) : a;
+        return cut.reduce((s, v) => s + v, 0) / cut.length;
+    }
+
+    function smooth(battery) {
+        const f = {};
+        (Array.isArray(battery) ? battery : []).forEach(b => {
+            if (b && b.en && Number.isFinite(b.v)) f[b.id] = b.v;
+        });
+        const ids = Object.keys(f);
+        const same = frames.length && ids.length === Object.keys(frames[0]).length && ids.every(id => id in frames[0]);
+        if (!same) { frames = ids.length ? [f] : []; pending = null; return; }
+
+        // Lompatan besar: satu kali dianggap gangguan sesaat, dua kali berturut-turut
+        // dianggap perubahan nyata (beban/charger) sehingga rata-rata dimulai ulang.
+        const step = N('CELL_AVG_RESET_V', 0.1);
+        if (ids.some(id => Math.abs(f[id] - meanTap(id)) > step)) {
+            if (!pending) { pending = f; return; }
+            frames = ids.every(id => Math.abs(f[id] - pending[id]) <= step) ? [pending, f] : [f];
+            pending = null;
+        } else {
+            pending = null;
+            frames.push(f);
+        }
+        while (frames.length > avgSamples()) frames.shift();
+    }
+
     // ---------- Hitung nilai terkoreksi ----------
     // Payload perangkat divalidasi per bagian: bagian yang tidak masuk akal diabaikan,
     // bukan membuat seluruh pembacaan dianggap gagal (perangkat tetap online).
@@ -89,7 +126,8 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
                 if (!b || typeof b !== 'object' || !b.en) return;
                 if (!Number.isFinite(b.v)) return;              // tegangan tidak valid -> abaikan tap ini
                 const c = tapCal(b.id);
-                t[b.id] = { raw: b.v, v: b.v * c.gain + c.offset };
+                const r = frames.length && b.id in frames[0] ? meanTap(b.id) : b.v;
+                t[b.id] = { raw: r, v: r * c.gain + c.offset };
             });
         }
 
@@ -106,8 +144,13 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
             else if (lo < N('CELL_V_CRIT', 3.2)) { statusKey = 'crit'; level = 'bad'; }
             else if (lo < N('CELL_V_LOW', 3.4) || avg < 20) { statusKey = 'low'; level = 'warn'; }
             else if (avg >= 95) statusKey = 'full';
+            // Koreksi = seberapa jauh nilai terkalibrasi dari bacaan ADC (hanya mode per sel).
+            const rawCells = mode === 'cells' ? [t.s1.raw, t.s2.raw - t.s1.raw, t.s3.raw - t.s2.raw] : null;
             battery = {
                 mode, pack: t.s3.v, cells, socs, soc: avg, min: lo, max: hi, delta: hi - lo,
+                diff: cells.map(v => v - lo),
+                correction: rawCells ? cells.map((v, i) => v - rawCells[i]) : null,
+                samples: frames.length, samplesMax: avgSamples(),
                 status: T('bat.' + statusKey), statusKey, level,
                 raw: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.raw]))
             };
@@ -224,6 +267,9 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
         // Balasan yang bukan objek JSON (mis. halaman login portal ESP saat masih mode
         // setup) diperlakukan sebagai kegagalan pembacaan, bukan sebagai data sensor.
         if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error(T('esp.badData'));
+        // Data lama (sebelum ESP sempat putus) tidak boleh ikut dirata-rata.
+        if (Date.now() - lastOk > Math.max(5000, 3 * N('ESP32_POLL_MS', 1000))) resetSmooth();
+        smooth(j.battery);
         raw = j; fails = 0; lastOk = Date.now(); lastError = ''; lastErrorAt = 0;
         if (!online) {
             online = true;
@@ -405,7 +451,30 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
             const b = raw && Array.isArray(raw.battery) ? raw.battery.find(x => x && x.id === id && x.en) : null;
             if (!b || !(a > 0) || !(b.v > 0)) return bad(T('esp.calNoData'));
             if (!okGain(a / b.v)) return bad(T('esp.calBigDiff'));
-            cal.taps[id] = { gain: a / b.v, offset: 0 };
+            const r = frames.length && id in frames[0] ? meanTap(id) : b.v;
+            if (!okGain(a / r)) return bad(T('esp.calBigDiff'));
+            cal.taps[id] = { gain: a / r, offset: 0 };
+        } else if (type === 'cell') {
+            // Kalibrasi satu sel (1, 2, 3). Diterjemahkan ke gain tap kumulatif (1S, 2S, 3S),
+            // sehingga sel lain yang sedang tampil tidak ikut berubah.
+            const k = Number(id) - 1;
+            if (![0, 1, 2].includes(k)) return bad(T('esp.calUnknown'));
+            const bat = online ? (compute() || {}).battery : null;
+            if (!bat || bat.mode !== 'cells') return bad(T('esp.calNeedCells'));
+            if (bat.samples < Math.min(5, bat.samplesMax)) return bad(T('esp.calWait'));
+            if (!(a >= 2 && a <= 4.5)) return bad(T('esp.calCellRange'));
+            if (Math.abs(a - bat.cells[k]) > 1) return bad(T('esp.calCellFar'));
+            const cells = bat.cells.slice();
+            cells[k] = a;
+            const next = {};
+            let sum = 0;
+            for (const [i, tap] of ['s1', 's2', 's3'].entries()) {
+                sum += cells[i];
+                const g = sum / bat.raw[tap];
+                if (!okGain(g)) return bad(T('esp.calBigDiff'));
+                next[tap] = { gain: g, offset: 0 };
+            }
+            cal.taps = { ...cal.taps, ...next };
         } else if (type === 'i-zero') {
             if (!online) return bad(T('esp.offline'));
             zeroing = [];
@@ -445,6 +514,7 @@ module.exports = ({ app, broadcast, notify, sensorHistory }) => {
     // Ulangi pemantauan tanpa menunggu siklus berikutnya (dipakai settings.js & setup.js)
     function reload() {
         online = false; everOnline = false; fails = 0;
+        resetSmooth();
         start();
         push();
     }
