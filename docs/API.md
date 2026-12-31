@@ -324,7 +324,7 @@ Semua endpoint di bawah menerima **cookie `sid`** maupun **Bearer**.
 |---|---|---|
 | `GET /api/esp32/status` | — | Snapshot pemantauan + riwayat |
 | `POST /api/esp32/relay` | `{ "id": "1&2" \| "3" \| "4" \| "all", "state": true }` | `state` boleh boolean, `"on"/"off"`, `1/0` |
-| `POST /api/esp32/calibrate` | `{ "type": "tap", "id": 1, "actual": 4.18 }` / `{ "type": "i-zero" }` / `{ "type": "i-gain", "actual": 1.25 }` / `{ "type": "reset" }` | Kalibrasi ADC/arus |
+| `POST /api/esp32/calibrate` | `{ "type": "cell", "id": 1, "actual": 3.98 }` / `{ "type": "tap", "id": "s3", "actual": 11.94 }` / `{ "type": "i-zero" }` / `{ "type": "i-gain", "actual": 1.25 }` / `{ "type": "reset" }` | Kalibrasi ADC/arus |
 
 `GET /api/esp32/status` mengembalikan `online`, `lastOk`, `fails`, `lastError`, `esp`,
 `battery`, `current`, `dht`, `aux`, `relays`, `alerts`, `limits`, `history`.
