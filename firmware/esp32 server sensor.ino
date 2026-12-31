@@ -9,6 +9,7 @@
   - OTA sejak v1.2 (POST /api/ota)
   - Semua pengaturan jaringan dari WEB sejak v1.3
   - v1.4.0 = UI baru seragam dengan ESP8266 + fix netmask + portal auth bypass
+  - v1.5.0 = tegangan per sel (tap 1S/2S/3S aktif) + rata-rata sampel anti-noise
 
   Board   : "ESP32 Dev Module"
   Partisi : WAJIB punya OTA (mis. "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)")
@@ -28,6 +29,7 @@
 #include <ESPmDNS.h>
 #include <Update.h>
 #include <Preferences.h>
+#include <algorithm>
 
 // ===================== PROTOTIPE =====================
 struct AcData  { float irms, ipk, mean; bool clip; uint16_t n; };
@@ -39,7 +41,7 @@ bool   dhtDecode(const uint16_t* lo, const uint16_t* hi, float& t, float& h);
 // =====================================================
 
 // ===================== KONFIGURASI =====================
-#define FW_VER       "1.4.0"
+#define FW_VER       "1.5.0"
 #define AP_PREFIX    "Nodelix-ESP32"
 #define PIN_BTN      0            // tombol BOOT: tahan 3 detik -> mode setup
 
@@ -136,10 +138,17 @@ bool isIp(const String& s) {
 // --- Baterai
 struct Tap { const char* id; uint8_t pin; bool en; float ratio; float mv; float v; };
 Tap taps[] = {
-  {"s1", 35, false, (4700.0f  + 10000.0f) / 10000.0f, 0, 0},
-  {"s2", 36, false, (22000.0f + 10000.0f) / 10000.0f, 0, 0},
+  {"s1", 35, true,  (4700.0f  + 10000.0f) / 10000.0f, 0, 0},
+  {"s2", 36, true,  (22000.0f + 10000.0f) / 10000.0f, 0, 0},
   {"s3", 39, true,  (33000.0f + 10000.0f) / 10000.0f, 0, 0},
 };
+const int NT = sizeof(taps) / sizeof(taps[0]);
+
+// --- Peredam noise tegangan sel
+#define BAT_SAMPLES    100      // sampel per tap tiap putaran
+#define BAT_PERIOD_US  1000     // 100 x 1 ms = 100 ms (kelipatan 20 ms -> riak 50/100 Hz saling hapus)
+#define BAT_TRIM       25       // buang 25 sampel terendah & 25 tertinggi
+#define BAT_AVG        8        // rata-rata 8 putaran terakhir
 
 // --- ACS712-20A
 #define PIN_ACS        34
@@ -193,15 +202,44 @@ void setRelay(int i, bool on) {
   if (i == AUX_RELAY_IDX) setAux(on);
 }
 
-// ---------- Baterai: rata-rata terpangkas 32 sampel ----------
-float readTapMv(uint8_t pin) {
-  uint32_t s = 0, mn = 99999, mx = 0;
-  for (int i = 0; i < 32; i++) {
-    uint32_t v = analogReadMilliVolts(pin);
-    s += v; if (v < mn) mn = v; if (v > mx) mx = v;
-    delayMicroseconds(200);
+// ---------- Baterai: sampel bergantian + rata-rata terpangkas + rata-rata bergerak ----------
+// Ketiga tap dibaca berselang-seling dalam jendela waktu yang sama. Tegangan sel dihitung
+// dari SELISIH tap, jadi ketiganya harus mewakili saat yang sama.
+void sampleBattery() {
+  static uint16_t buf[NT][BAT_SAMPLES];
+  static float ring[NT][BAT_AVG];
+  static uint8_t pos = 0, cnt = 0;
+
+  uint32_t tn = micros();
+  for (int s = 0; s < BAT_SAMPLES; s++) {
+    for (int k = 0; k < NT; k++) if (taps[k].en) {
+      analogReadMilliVolts(taps[k].pin);              // buang bacaan pertama setelah ganti kanal
+      buf[k][s] = analogReadMilliVolts(taps[k].pin);
+    }
+    tn += BAT_PERIOD_US;
+    while ((int32_t)(micros() - tn) < 0) {}
   }
-  return (s - mn - mx) / 30.0f;
+
+  float mv[NT] = {0};
+  for (int k = 0; k < NT; k++) if (taps[k].en) {
+    std::sort(buf[k], buf[k] + BAT_SAMPLES);
+    uint32_t sum = 0;
+    for (int s = BAT_TRIM; s < BAT_SAMPLES - BAT_TRIM; s++) sum += buf[k][s];
+    ring[k][pos] = (float)sum / (BAT_SAMPLES - 2 * BAT_TRIM);
+  }
+  pos = (pos + 1) % BAT_AVG;
+  if (cnt < BAT_AVG) cnt++;
+  for (int k = 0; k < NT; k++) if (taps[k].en) {
+    for (int j = 0; j < cnt; j++) mv[k] += ring[k][j];
+    mv[k] /= cnt;
+  }
+
+  portENTER_CRITICAL(&mux);                           // ketiga tap diperbarui serentak
+  for (int k = 0; k < NT; k++) if (taps[k].en) {
+    taps[k].mv = mv[k];
+    taps[k].v  = mv[k] / 1000.0f * taps[k].ratio;
+  }
+  portEXIT_CRITICAL(&mux);
 }
 
 // ---------- ACS712 AC ----------
@@ -291,11 +329,7 @@ void sensorTask(void*) {
   uint32_t lastDht = 0;
   for (;;) {
     if (millis() - lastDht >= DHT_PERIOD_MS) { lastDht = millis(); pollDht(); }
-    for (auto& t : taps) if (t.en) {
-      float mv = readTapMv(t.pin), v = mv / 1000.0f * t.ratio;
-      t.mv = mv;
-      t.v = (t.v == 0) ? v : t.v + 0.3f * (v - t.v);
-    }
+    sampleBattery();
     AcData r = sampleCurrent();
     if (first) { for (int i = 0; i < 5; i++) hist[i] = r.irms; ema = r.irms; first = false; }
     hist[hi] = r.irms; hi = (hi + 1) % 5;
@@ -333,9 +367,11 @@ void hData() {
   char b[1600];
   int n = snprintf(b, sizeof(b), "{\"ok\":true,\"device\":\"esp32-plts\",\"fw\":\"" FW_VER "\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"battery\":[",
                    WiFi.localIP().toString().c_str(), WiFi.RSSI(), millis() / 1000, (unsigned)ESP.getFreeHeap());
-  for (int i = 0; i < 3; i++)
-    n += snprintf(b + n, sizeof(b) - n, "%s{\"id\":\"%s\",\"pin\":%d,\"en\":%d,\"ratio\":%.4f,\"mv\":%.0f,\"v\":%.3f}",
-                  i ? "," : "", taps[i].id, taps[i].pin, taps[i].en, taps[i].ratio, taps[i].mv, taps[i].v);
+  Tap tp[NT];
+  portENTER_CRITICAL(&mux); memcpy(tp, taps, sizeof(tp)); portEXIT_CRITICAL(&mux);
+  for (int i = 0; i < NT; i++)
+    n += snprintf(b + n, sizeof(b) - n, "%s{\"id\":\"%s\",\"pin\":%d,\"en\":%d,\"ratio\":%.4f,\"mv\":%.1f,\"v\":%.4f}",
+                  i ? "," : "", tp[i].id, tp[i].pin, tp[i].en, tp[i].ratio, tp[i].mv, tp[i].v);
   portENTER_CRITICAL(&mux); AcData a = ac; portEXIT_CRITICAL(&mux);
   n += snprintf(b + n, sizeof(b) - n, "],\"current\":{\"pin\":%d,\"irms\":%.4f,\"ipk\":%.3f,\"mean_mv\":%.1f,\"clip\":%d,\"n\":%u},\"relays\":",
                 PIN_ACS, a.irms, a.ipk, a.mean, a.clip, (unsigned)a.n);
